@@ -44,6 +44,8 @@ winget:
     package_identifier: Solessfir.lazyp4
     publisher: Solessfir
     short_description: A terminal UI for Perforce.
+    description: An interactive terminal UI for Perforce. Requires the Perforce p4 CLI in PATH and a configured Perforce server and workspace.
+    privacy_url: https://github.com/Solessfir/lazyp4/blob/main/PRIVACY.md
     license: MIT
     homepage: https://github.com/Solessfir/lazyp4
     license_url: https://github.com/Solessfir/lazyp4/blob/{{ .Tag }}/LICENSE
