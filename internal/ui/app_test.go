@@ -10,9 +10,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/charmbracelet/bubbles/spinner"
-	"github.com/charmbracelet/bubbles/textinput"
-	tea "github.com/charmbracelet/bubbletea"
+	"charm.land/bubbles/v2/spinner"
+	"charm.land/bubbles/v2/textinput"
+	tea "charm.land/bubbletea/v2"
 	"github.com/solessfir/lazyp4/internal/p4"
 	"github.com/solessfir/lazyp4/internal/ui/panes"
 )
@@ -61,7 +61,7 @@ func TestSubmitPreparationCancellation(t *testing.T) {
 			if completed {
 				ready = cmd().(submitReadyMsg)
 			}
-			a.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'c'}})
+			a.Update(tea.KeyPressMsg{Code: 'c', Text: "c"})
 			if !completed {
 				ready = cmd().(submitReadyMsg)
 				if ready.err != context.Canceled {
@@ -173,7 +173,7 @@ func TestBrowserModeChangeRejectsPreviousDiff(t *testing.T) {
 	a.browserPane.NavigateTo("//workspace/a.txt")
 	a.cmdSelectionDetails()
 	previous := a.diffRequest
-	a.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'b'}})
+	a.Update(tea.KeyPressMsg{Code: 'b', Text: "b"})
 	a.Update(diffDoneMsg{request: previous, content: "obsolete diff"})
 	if strings.Contains(a.diff.View(), "obsolete") {
 		t.Fatal("browser mode change accepted the previous diff")
@@ -227,7 +227,7 @@ func TestBrowserRefreshRejectsPreviousLoad(t *testing.T) {
 	a.browserPane.LoadChildrenFast("//workspace", nil, []p4.WorkspaceEntry{{ClientPath: "//workspace/current.txt", DepotPath: "//depot/current.txt"}})
 	a.browserPane.NavigateTo("//workspace/current.txt")
 	previous := a.browserEpoch
-	a.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'r'}})
+	a.Update(tea.KeyPressMsg{Code: 'r', Text: "r"})
 	a.Update(browserFastMsg{epoch: previous, parentPath: "//workspace", files: []p4.WorkspaceEntry{{ClientPath: "//workspace/obsolete.txt", DepotPath: "//depot/obsolete.txt"}}})
 	if a.browserPane.SelectedPath() != "//workspace/current.txt" {
 		t.Fatal("old browser response replaced the selected file after refresh")
@@ -242,7 +242,7 @@ func TestPendingRefreshKeepsNewestSnapshot(t *testing.T) {
 	latest.cls = []p4.Changelist{{ID: "default", Files: []p4.OpenedFile{{ClientFile: "//workspace/current.txt", DepotFile: "//depot/current.txt"}}}}
 	a.Update(latest)
 	a.fileList.SetCursor(1)
-	a.fileList.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{' '}})
+	a.fileList.Update(tea.KeyPressMsg{Code: ' ', Text: " "})
 	a.Update(old)
 	if f := a.fileList.SelectedFile(); f == nil || f.DepotFile != "//depot/current.txt" || len(a.fileList.MarkedFiles()) != 1 {
 		t.Fatal("obsolete refresh replaced the current pending list or pruned its mark")
@@ -262,13 +262,13 @@ func TestBrowserMappingDoesNotOverrideUserNavigation(t *testing.T) {
 	a.browserPane.SetRoots("//depot", "//workspace")
 	a.browserPane.LoadChildren("//depot", nil, []string{"//depot/a.txt"}, nil, nil, nil)
 	a.browserPane.NavigateTo("//depot/a.txt")
-	a.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'b'}})
+	a.Update(tea.KeyPressMsg{Code: 'b', Text: "b"})
 	request := a.browserNavRequest
 	a.Update(browserFastMsg{epoch: a.browserEpoch, parentPath: "//workspace", files: []p4.WorkspaceEntry{
 		{ClientPath: "//workspace/a.txt", DepotPath: "//depot/a.txt"},
 		{ClientPath: "//workspace/b.txt", DepotPath: "//depot/b.txt"},
 	}})
-	a.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'j', 'j'}})
+	a.Update(tea.KeyPressMsg{Code: tea.KeyExtended, Text: "jj"})
 	if a.browserPane.SelectedPath() != "//workspace/b.txt" {
 		t.Fatal("fixture did not select b.txt")
 	}
@@ -284,7 +284,7 @@ func TestWorkspaceSyncCanBeCancelledImmediately(t *testing.T) {
 	t.Setenv("LAZYP4_UI_BLOCK_SYNC_MARKER", marker)
 	a := New(&p4.Client{}, 0, "", false)
 	a.active = paneFileList
-	_, cmd := a.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'p'}})
+	_, cmd := a.Update(tea.KeyPressMsg{Code: 'p', Text: "p"})
 	if cmd == nil || a.opCancel == nil {
 		t.Fatal("workspace sync starts without cancellation")
 	}
@@ -299,7 +299,7 @@ func TestWorkspaceSyncCanBeCancelledImmediately(t *testing.T) {
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
-	a.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'c'}})
+	a.Update(tea.KeyPressMsg{Code: 'c', Text: "c"})
 	deadline := time.After(5 * time.Second)
 	for {
 		result := make(chan tea.Msg, 1)
@@ -467,7 +467,7 @@ func TestChangelistDiscardKeepsConfirmedScope(t *testing.T) {
 	if a.confirm == nil || a.confirm.clID != "12" {
 		t.Fatal("discard confirmation lost changelist scope")
 	}
-	_, cmd := a.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	_, cmd := a.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if cmd == nil {
 		t.Fatal("confirmed discard did not start")
 	}
@@ -510,7 +510,7 @@ func TestModalsPreserveAsyncMessages(t *testing.T) {
 				t.Fatal("modal swallowed operation completion")
 			}
 			active := a.active
-			a.Update(tea.MouseMsg{X: 1, Y: 5, Action: tea.MouseActionPress, Button: tea.MouseButtonLeft})
+			a.Update(tea.MouseClickMsg{X: 1, Y: 5, Button: tea.MouseLeft})
 			if a.active != active {
 				t.Fatal("mouse input reached panes behind modal")
 			}
@@ -563,7 +563,7 @@ func TestEmptyPendingSelectionInvalidatesDetails(t *testing.T) {
 			}}})
 			a.fileList.SetCursor(1)
 			if cause == "filter" {
-				a.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}})
+				a.Update(tea.KeyPressMsg{Code: '/', Text: "/"})
 			}
 			a.cmdDiff("//workspace/A.txt")
 			a.cmdFilelog("//depot/A.txt")
@@ -571,7 +571,7 @@ func TestEmptyPendingSelectionInvalidatesDetails(t *testing.T) {
 			a.diff.SetContent("old diff")
 			a.log.SetEntries([]p4.FilelogEntry{{Change: "old"}})
 			if cause == "filter" {
-				a.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'z'}})
+				a.Update(tea.KeyPressMsg{Code: 'z', Text: "z"})
 			} else {
 				a.Update(refreshDoneMsg{})
 			}
@@ -598,7 +598,7 @@ func TestWheelSelectionLoadsCurrentDetails(t *testing.T) {
 	a.fileList.SetCursor(1)
 	a.cmdFilelog("//depot/A.txt")
 	request := a.logRequest
-	_, cmd := a.Update(tea.MouseMsg{X: 60, Y: 2, Button: tea.MouseButtonWheelDown})
+	_, cmd := a.Update(tea.MouseWheelMsg{X: 60, Y: 2, Button: tea.MouseWheelDown})
 	if a.fileList.SelectedFile().DepotFile != "//depot/B.txt" {
 		t.Fatal("wheel did not move selection")
 	}
@@ -625,11 +625,11 @@ func TestTreeNavigationRejectsPreviousFileDetails(t *testing.T) {
 			a.fileList.SetCursor(2)
 			a.cmdDiff("previous file")
 			request := a.diffRequest
-			a.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'h'}})
+			a.Update(tea.KeyPressMsg{Code: 'h', Text: "h"})
 			if pane == paneFileList && a.fileList.SelectedFile() != nil || pane == paneBrowser && !a.browserPane.SelectedEntry().IsDir {
 				t.Fatal("collapse did not select the parent")
 			}
-			a.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'l'}})
+			a.Update(tea.KeyPressMsg{Code: 'l', Text: "l"})
 			a.Update(diffDoneMsg{request: request, content: "obsolete diff"})
 			if strings.Contains(a.diff.View(), "obsolete diff") {
 				t.Fatal("parent navigation accepted previous file details")
@@ -639,12 +639,12 @@ func TestTreeNavigationRejectsPreviousFileDetails(t *testing.T) {
 }
 
 func TestSelectionPaneFocusRejectsPreviousDiff(t *testing.T) {
-	for _, key := range []tea.KeyMsg{
-		{Type: tea.KeyRunes, Runes: []rune{'2'}},
-		{Type: tea.KeyTab},
-		{Type: tea.KeyRight},
-		{Type: tea.KeyLeft},
-		{Type: tea.KeyEsc},
+	for _, key := range []tea.KeyPressMsg{
+		{Code: '2', Text: "2"},
+		{Code: tea.KeyTab},
+		{Code: tea.KeyRight},
+		{Code: tea.KeyLeft},
+		{Code: tea.KeyEsc},
 	} {
 		t.Run(key.String(), func(t *testing.T) {
 			a := New(&p4.Client{}, 0, "", false)
@@ -660,7 +660,7 @@ func TestSelectionPaneFocusRejectsPreviousDiff(t *testing.T) {
 			}}})
 			a.fileList.SetCursor(1)
 			a.active = paneBrowser
-			if key.Type == tea.KeyLeft || key.Type == tea.KeyEsc {
+			if key.Code == tea.KeyLeft || key.Code == tea.KeyEsc {
 				a.active = paneFileList
 			}
 			previous := a.active
@@ -682,8 +682,8 @@ func TestBrowserSearchSelectionRejectsPreviousHistory(t *testing.T) {
 	a := New(&p4.Client{}, 0, "", false)
 	a.browserPane.SetRoots("//depot", "//workspace")
 	a.browserPane.LoadSearchIndex([]string{"//workspace/beta-old.txt"})
-	a.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}})
-	a.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("beta"), Paste: true})
+	a.Update(tea.KeyPressMsg{Code: '/', Text: "/"})
+	a.Update(tea.PasteMsg{Content: "beta"})
 	request := a.logRequest
 	a.Update(browserSearchDoneMsg{epoch: a.browserEpoch, files: []string{"//workspace/beta-new.txt"}})
 	if a.browserPane.SelectedPath() != "//workspace/beta-new.txt" {
@@ -692,6 +692,17 @@ func TestBrowserSearchSelectionRejectsPreviousHistory(t *testing.T) {
 	a.Update(logDoneMsg{request: request, entries: []p4.FilelogEntry{{Change: "obsolete"}}})
 	if a.log.SelectedChange() != "" || a.logPath != "//workspace/beta-new.txt" {
 		t.Fatal("search completion retained previous selection's history")
+	}
+}
+
+func TestPasteUnderModalDoesNotReachPaneFilter(t *testing.T) {
+	a := New(&p4.Client{}, 0, "", false)
+	a.browserPane.SetRoots("//depot", "//workspace")
+	a.Update(tea.KeyPressMsg{Code: '/', Text: "/"})
+	a.confirm = &confirmModal{kind: confirmKindRevert, files: []string{"//workspace/selected.txt"}}
+	a.Update(tea.PasteMsg{Content: "beta"})
+	if a.browserPane.HasFilter() {
+		t.Fatal("paste under a confirmation modal changed the hidden browser filter")
 	}
 }
 
@@ -706,7 +717,7 @@ func TestBrowserHistoryToDiffUsesCurrentSelection(t *testing.T) {
 	a.browserPane.NavigateTo("//workspace/a.txt")
 	a.cmdDiff("//depot/a.txt")
 	request := a.diffRequest
-	a.Update(tea.KeyMsg{Type: tea.KeyDown})
+	a.Update(tea.KeyPressMsg{Code: tea.KeyDown})
 	if a.browserPane.SelectedPath() != "//workspace/b.txt" {
 		t.Fatal("history navigation did not select B")
 	}
@@ -715,7 +726,7 @@ func TestBrowserHistoryToDiffUsesCurrentSelection(t *testing.T) {
 		t.Fatal("history navigation accepted previous selection's hidden diff")
 	}
 	request = a.diffRequest
-	_, cmd := a.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'g'}})
+	_, cmd := a.Update(tea.KeyPressMsg{Code: 'g', Text: "g"})
 	if a.historyMode || cmd == nil || a.diffRequest <= request {
 		t.Fatal("switching to diff did not request current file details")
 	}
@@ -726,14 +737,14 @@ func TestKeyBurstPreservesShortcutsAndModalInput(t *testing.T) {
 	a.fileList.SetChangelists([]p4.Changelist{{ID: "default", Files: []p4.OpenedFile{
 		{DepotFile: "//depot/A.txt", ClientFile: "//workspace/A.txt"},
 	}}})
-	a.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("2j sdescription")})
+	a.Update(tea.KeyPressMsg{Code: tea.KeyExtended, Text: "2j sdescription"})
 	if a.active != paneFileList || a.modal == nil || len(a.modal.files) != 1 || a.modal.files[0].DepotFile != "//depot/A.txt" {
 		t.Fatal("key burst did not focus, select, mark and open selected-file submit")
 	}
 	if a.modal.input.Value() != "description" {
 		t.Fatalf("key burst lost modal text: %q", a.modal.input.Value())
 	}
-	a.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(" pasted"), Paste: true})
+	a.Update(tea.PasteMsg{Content: " pasted"})
 	if a.modal.input.Value() != "description pasted" {
 		t.Fatalf("modal lost pasted text: %q", a.modal.input.Value())
 	}
@@ -761,7 +772,7 @@ func TestPendingOpenUsesCapturedLocalMapping(t *testing.T) {
 	}}})
 	a.fileList.SetCursor(1)
 	selected := a.fileList.SelectedFile()
-	_, cmd := a.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	_, cmd := a.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if cmd == nil {
 		t.Fatal("pending Enter did not start an open command")
 	}
@@ -810,8 +821,8 @@ func TestDiscardAddedFileDeletesDecodedLocalPath(t *testing.T) {
 		{DepotFile: "//depot/" + rel, ClientFile: clientFile, Action: p4.ActionAdd},
 	}}})
 	a.fileList.SetCursor(1)
-	a.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'d'}})
-	_, cmd := a.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'d'}})
+	a.Update(tea.KeyPressMsg{Code: 'd', Text: "d"})
+	_, cmd := a.Update(tea.KeyPressMsg{Code: 'd', Text: "d"})
 	if cmd == nil {
 		t.Fatal("confirmed local deletion did not start")
 	}
@@ -884,13 +895,13 @@ func TestOperationGuardsAllowCancellation(t *testing.T) {
 	a.opRunning, a.opName = true, "Syncing"
 	cancelled := false
 	a.opCancel = func() { cancelled = true }
-	a.handleKey(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'c'}})
+	a.handleKey(tea.KeyPressMsg{Code: 'c', Text: "c"})
 	if !cancelled {
 		t.Fatal("busy guard swallowed cancellation")
 	}
 	for _, pane := range []activePane{paneStreams, paneLog} {
 		a.active = pane
-		if _, cmd := a.handleKey(tea.KeyMsg{Type: tea.KeyEnter}); cmd != nil {
+		if _, cmd := a.handleKey(tea.KeyPressMsg{Code: tea.KeyEnter}); cmd != nil {
 			t.Fatal("operation allowed stream switching or checkout")
 		}
 	}

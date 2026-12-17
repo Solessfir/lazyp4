@@ -3,7 +3,7 @@ package ui
 import (
 	"strings"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 )
 
 func (a *App) helpPosition() (position, total int) {
@@ -15,7 +15,7 @@ func (a *App) helpPosition() (position, total int) {
 			}
 		} else {
 			total++
-			if position == 0 && line >= a.helpViewport.YOffset {
+			if position == 0 && line >= a.helpViewport.YOffset() {
 				position = total
 			}
 		}
@@ -25,19 +25,19 @@ func (a *App) helpPosition() (position, total int) {
 }
 
 func (a *App) refreshHelp() {
-	a.helpViewport.Width = max(1, a.popupWidth(90)-2)
+	a.helpViewport.SetWidth(max(1, a.popupWidth(90)-2))
 	height := max(1, min(a.height-3, a.height*3/4-2))
 	rows := len(strings.Split(a.helpContentFor(""), "\n"))
 	height = min(height, rows)
 	if a.helpFilter.Value() != "" {
 		height = max(1, min(height-2, a.height-5))
 	}
-	a.helpViewport.Height = max(1, height)
+	a.helpViewport.SetHeight(max(1, height))
 	a.helpViewport.SetContent(a.helpContent())
-	a.helpViewport.SetYOffset(a.helpViewport.YOffset)
+	a.helpViewport.SetYOffset(a.helpViewport.YOffset())
 }
 
-func (a *App) handleHelpKey(key tea.KeyMsg) (tea.Model, tea.Cmd) {
+func (a *App) handleHelpKey(key tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	switch key.String() {
 	case "esc":
 		if a.helpFilter.Value() != "" {
@@ -63,16 +63,16 @@ func (a *App) handleHelpKey(key tea.KeyMsg) (tea.Model, tea.Cmd) {
 			return a, nil
 		}
 	case "up":
-		a.helpViewport.LineUp(1)
+		a.helpViewport.ScrollUp(1)
 		return a, nil
 	case "down":
-		a.helpViewport.LineDown(1)
+		a.helpViewport.ScrollDown(1)
 		return a, nil
 	case "pgup":
-		a.helpViewport.ViewUp()
+		a.helpViewport.PageUp()
 		return a, nil
 	case "pgdown":
-		a.helpViewport.ViewDown()
+		a.helpViewport.PageDown()
 		return a, nil
 	case "home":
 		a.helpViewport.GotoTop()

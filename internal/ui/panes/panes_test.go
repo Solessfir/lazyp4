@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/solessfir/lazyp4/internal/p4"
 )
 
@@ -20,10 +20,10 @@ func filteredFileList(t *testing.T) *FileListPane {
 		{DepotFile: "//depot/B.txt", ClientFile: "//workspace/B.txt", Change: "default", Action: p4.ActionEdit},
 	}}})
 	p.SetCursor(1)
-	p.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}})
-	p.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'B'}})
-	p.Update(tea.KeyMsg{Type: tea.KeyEnter})
-	p.Update(tea.KeyMsg{Type: tea.KeyDown})
+	p.Update(tea.KeyPressMsg{Code: '/', Text: "/"})
+	p.Update(tea.KeyPressMsg{Code: 'B', Text: "B"})
+	p.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	p.Update(tea.KeyPressMsg{Code: tea.KeyDown})
 	if f := p.SelectedFile(); f == nil || f.DepotFile != "//depot/B.txt" {
 		t.Fatalf("filter did not select B.txt: %+v", f)
 	}
@@ -32,7 +32,7 @@ func filteredFileList(t *testing.T) *FileListPane {
 
 func TestFilteredMarkTargetsVisibleFile(t *testing.T) {
 	p := filteredFileList(t)
-	p.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{' '}})
+	p.Update(tea.KeyPressMsg{Code: ' ', Text: " "})
 	marked := p.MarkedFiles()
 	if len(marked) != 1 || marked[0].DepotFile != "//depot/B.txt" {
 		t.Fatalf("selected B.txt, marked %+v", marked)
@@ -40,19 +40,19 @@ func TestFilteredMarkTargetsVisibleFile(t *testing.T) {
 }
 
 func TestFiltersAcceptPastedTextLiterally(t *testing.T) {
-	msg := tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("jkbeta"), Paste: true}
+	msg := tea.PasteMsg{Content: "jkbeta"}
 	t.Run("pending", func(t *testing.T) {
 		p := NewFileListPane()
 		p.ToggleMode()
 		p.SetChangelists([]p4.Changelist{{ID: "default", Files: []p4.OpenedFile{
 			{DepotFile: "//depot/jkbeta.txt"},
 		}}})
-		p.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}})
+		p.Update(tea.KeyPressMsg{Code: '/', Text: "/"})
 		p.Update(msg)
 		if p.filter != "jkbeta" || !p.filterMode || len(p.filteredIdxs) != 2 {
 			t.Fatalf("pasted filter was lost or treated as shortcuts: filter=%q, mode=%v, rows=%v", p.filter, p.filterMode, p.filteredIdxs)
 		}
-		p.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}, Paste: true})
+		p.Update(tea.PasteMsg{Content: "/"})
 		if p.filter != "jkbeta/" || !p.filterMode {
 			t.Fatal("pasted slash exited filter input")
 		}
@@ -61,12 +61,12 @@ func TestFiltersAcceptPastedTextLiterally(t *testing.T) {
 		p := NewBrowserPane()
 		p.SetRoots("//depot", "//workspace")
 		p.LoadSearchIndex([]string{"//workspace/jkbeta.txt"})
-		p.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}})
+		p.Update(tea.KeyPressMsg{Code: '/', Text: "/"})
 		p.Update(msg)
 		if p.filter != "jkbeta" || !p.filterMode || len(p.filteredRows()) != 1 {
 			t.Fatalf("pasted filter was lost or treated as shortcuts: filter=%q, mode=%v, rows=%d", p.filter, p.filterMode, len(p.filteredRows()))
 		}
-		p.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}, Paste: true})
+		p.Update(tea.PasteMsg{Content: "/"})
 		if p.filter != "jkbeta/" || !p.filterMode {
 			t.Fatal("pasted slash exited filter input")
 		}
@@ -74,13 +74,13 @@ func TestFiltersAcceptPastedTextLiterally(t *testing.T) {
 }
 
 func TestFilterPasteKeepsPanesSingleLine(t *testing.T) {
-	paste := tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(strings.Repeat("A\r\n", 12) + "  β\t\x00"), Paste: true}
+	paste := tea.PasteMsg{Content: strings.Repeat("A\r\n", 12) + "  β\t\x00"}
 	want := strings.Repeat("A", 12) + "  β"
 	t.Run("pending", func(t *testing.T) {
 		p := NewFileListPane()
 		p.SetSize(40, 10)
 		p.SetChangelists([]p4.Changelist{{ID: "default", Files: []p4.OpenedFile{{DepotFile: "//depot/A.txt"}}}})
-		p.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}})
+		p.Update(tea.KeyPressMsg{Code: '/', Text: "/"})
 		p.Update(paste)
 		if p.filter != want || lipgloss.Height(p.View()) != 10 {
 			t.Fatalf("pasted filter changed text or pane height: filter=%q, height=%d", p.filter, lipgloss.Height(p.View()))
@@ -90,7 +90,7 @@ func TestFilterPasteKeepsPanesSingleLine(t *testing.T) {
 		p := NewBrowserPane()
 		p.SetSize(40, 10)
 		p.SetRoots("//depot", "//workspace")
-		p.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}})
+		p.Update(tea.KeyPressMsg{Code: '/', Text: "/"})
 		p.Update(paste)
 		if p.filter != want || lipgloss.Height(p.View()) != 10 {
 			t.Fatalf("pasted filter changed text or pane height: filter=%q, height=%d", p.filter, lipgloss.Height(p.View()))
@@ -106,7 +106,7 @@ func TestRefreshPrunesMissingMarks(t *testing.T) {
 	p.SetChangelists([]p4.Changelist{{ID: "100", Files: []p4.OpenedFile{a, b}}})
 	for _, cursor := range []int{1, 2} {
 		p.SetCursor(cursor)
-		p.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{' '}})
+		p.Update(tea.KeyPressMsg{Code: ' ', Text: " "})
 	}
 	p.SetChangelists([]p4.Changelist{{ID: "100", Files: []p4.OpenedFile{b}}})
 	if marked := p.MarkedFiles(); len(marked) != 1 || marked[0].DepotFile != b.DepotFile || p.markedCount() != 1 {
@@ -139,7 +139,7 @@ func TestFilteredRowsRebuildWithoutHiddenSelection(t *testing.T) {
 				if p.SelectedFile() != nil || p.SelectedCL() != "" || p.SelectedDepotPath() != "" || p.SelectedIsHeader() || p.IsOnCLHeader() {
 					t.Fatal("empty filter has an invisible selection")
 				}
-				p.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{' '}})
+				p.Update(tea.KeyPressMsg{Code: ' ', Text: " "})
 				if len(p.MarkedFiles()) != 0 {
 					t.Fatal("empty filter marked an invisible file")
 				}
@@ -211,7 +211,7 @@ func TestResolveActionsRetainDisplayedScope(t *testing.T) {
 	conflicts := []p4.ConflictFile{{ClientFile: files[0]}, {ClientFile: files[1]}, {ClientFile: files[0]}}
 	for key, flag := range map[rune]string{'a': "-am", 's': "-as", 't': "-at", 'y': "-ay"} {
 		p.SetConflicts(conflicts)
-		cmd := p.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{key}})
+		cmd := p.Update(tea.KeyPressMsg{Code: key, Text: string(key)})
 		p.SetConflicts(nil)
 		msg := cmd().(ResolveAutoMsg)
 		if !reflect.DeepEqual(msg.Files, files) || !reflect.DeepEqual(msg.Flags, []string{flag}) {
@@ -219,8 +219,8 @@ func TestResolveActionsRetainDisplayedScope(t *testing.T) {
 		}
 	}
 	p.SetConflicts(conflicts)
-	p.Update(tea.KeyMsg{Type: tea.KeyDown})
-	msg := p.Update(tea.KeyMsg{Type: tea.KeyEnter})().(ResolveInteractiveMsg)
+	p.Update(tea.KeyPressMsg{Code: tea.KeyDown})
+	msg := p.Update(tea.KeyPressMsg{Code: tea.KeyEnter})().(ResolveInteractiveMsg)
 	if msg.File != files[1] {
 		t.Fatalf("interactive resolve targeted %q", msg.File)
 	}

@@ -6,8 +6,8 @@ import (
 	"testing"
 	"unicode/utf8"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/solessfir/lazyp4/internal/p4"
 )
@@ -18,7 +18,7 @@ func TestHelpBindingsStaySingleLineAcrossWidths(t *testing.T) {
 		t.Run(fmt.Sprintf("%dx%d", size.Width, size.Height), func(t *testing.T) {
 			a := New(&p4.Client{}, 0, "", false)
 			a.Update(size)
-			a.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'?'}})
+			a.Update(tea.KeyPressMsg{Code: '?', Text: "?"})
 			content := a.helpContent()
 			lines := strings.Split(content, "\n")
 			if rows == 0 {
@@ -27,8 +27,8 @@ func TestHelpBindingsStaySingleLineAcrossWidths(t *testing.T) {
 				t.Fatalf("narrow help wrapped bindings into continuation rows: got %d rows, want %d", len(lines), rows)
 			}
 			for _, line := range lines {
-				if !utf8.ValidString(line) || lipgloss.Width(line) > a.helpViewport.Width {
-					t.Fatalf("help content exceeds viewport width %d: %q", a.helpViewport.Width, line)
+				if !utf8.ValidString(line) || lipgloss.Width(line) > a.helpViewport.Width() {
+					t.Fatalf("help content exceeds viewport width %d: %q", a.helpViewport.Width(), line)
 				}
 			}
 			view := a.renderHelpModal()
@@ -45,7 +45,7 @@ func TestHelpBindingsStaySingleLineAcrossWidths(t *testing.T) {
 func TestHelpFitsContentAndAlignsSectionHeaders(t *testing.T) {
 	a := New(&p4.Client{}, 0, "", false)
 	a.Update(tea.WindowSizeMsg{Width: 160, Height: 80})
-	a.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'?'}})
+	a.Update(tea.KeyPressMsg{Code: '?', Text: "?"})
 	content := ansi.Strip(a.helpContent())
 	if got, want := lipgloss.Height(a.renderHelpModal()), len(strings.Split(content, "\n"))+2; got != want {
 		t.Fatalf("help leaves unused body rows: got popup height %d, want %d", got, want)
@@ -91,34 +91,34 @@ func TestHelpSmallViewportScrollPreservesContext(t *testing.T) {
 	a := New(&p4.Client{}, 0, "", false)
 	a.active = paneResolve
 	a.Update(tea.WindowSizeMsg{Width: 40, Height: 12})
-	a.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'?'}})
+	a.Update(tea.KeyPressMsg{Code: '?', Text: "?"})
 	before := a.helpViewport.View()
-	a.Update(tea.KeyMsg{Type: tea.KeyDown})
-	if a.helpViewport.YOffset != 1 || a.helpViewport.View() == before {
+	a.Update(tea.KeyPressMsg{Code: tea.KeyDown})
+	if a.helpViewport.YOffset() != 1 || a.helpViewport.View() == before {
 		t.Fatal("help key scroll did not change the visible rows")
 	}
-	a.Update(tea.MouseMsg{Button: tea.MouseButtonWheelDown})
-	if a.helpViewport.YOffset != 4 || !a.showHelp || a.active != paneResolve {
+	a.Update(tea.MouseWheelMsg{Button: tea.MouseWheelDown})
+	if a.helpViewport.YOffset() != 4 || !a.showHelp || a.active != paneResolve {
 		t.Fatal("help wheel scroll changed pane context or failed to scroll")
 	}
-	a.Update(tea.KeyMsg{Type: tea.KeyUp})
-	if a.helpViewport.YOffset != 3 {
+	a.Update(tea.KeyPressMsg{Code: tea.KeyUp})
+	if a.helpViewport.YOffset() != 3 {
 		t.Fatal("help up key did not scroll back")
 	}
-	a.Update(tea.KeyMsg{Type: tea.KeyEnd})
-	if a.helpViewport.YOffset != max(0, a.helpViewport.TotalLineCount()-a.helpViewport.Height) {
+	a.Update(tea.KeyPressMsg{Code: tea.KeyEnd})
+	if a.helpViewport.YOffset() != max(0, a.helpViewport.TotalLineCount()-a.helpViewport.Height()) {
 		t.Fatal("End did not reach the last help page")
 	}
-	a.Update(tea.KeyMsg{Type: tea.KeyHome})
-	a.Update(tea.KeyMsg{Type: tea.KeyPgDown})
-	if a.helpViewport.YOffset == 0 {
+	a.Update(tea.KeyPressMsg{Code: tea.KeyHome})
+	a.Update(tea.KeyPressMsg{Code: tea.KeyPgDown})
+	if a.helpViewport.YOffset() == 0 {
 		t.Fatal("Page Down did not scroll help")
 	}
-	a.Update(tea.KeyMsg{Type: tea.KeyPgUp})
-	if a.helpViewport.YOffset != 0 {
+	a.Update(tea.KeyPressMsg{Code: tea.KeyPgUp})
+	if a.helpViewport.YOffset() != 0 {
 		t.Fatal("Page Up did not return to the first page")
 	}
-	a.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	a.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
 	if a.showHelp || a.active != paneResolve {
 		t.Fatal("closing help changed the underlying pane")
 	}

@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/solessfir/lazyp4/internal/p4"
 )
 
@@ -46,7 +46,7 @@ func TestQueuedDiscardCheckRejectsNewerOperation(t *testing.T) {
 						if a.confirm == nil || a.confirm.clID != "41" {
 							t.Fatal("current check did not preserve its confirmation scope")
 						}
-						_, cmd = a.Update(tea.KeyMsg{Type: tea.KeyEnter})
+						_, cmd = a.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 					}
 					if cmd == nil {
 						t.Fatal("current discard did not run")
@@ -80,9 +80,9 @@ func TestBusyDiscardConfirmationPreservesScopeForRetry(t *testing.T) {
 			a.confirm = confirmation
 			prepare := a.cmdSubmitMarkedFilter([]p4.OpenedFile{{ClientFile: "//workspace/other.txt", Action: p4.ActionAdd}}, "description")
 			t.Cleanup(a.opCancel)
-			input := tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(key)}
+			input := tea.KeyPressMsg{Code: []rune(key)[0], Text: key}
 			if key == "enter" {
-				input = tea.KeyMsg{Type: tea.KeyEnter}
+				input = tea.KeyPressMsg{Code: tea.KeyEnter}
 			}
 			_, cmd := a.Update(input)
 			if unwrapActivityResult(cmd) != nil || a.confirm != confirmation {
@@ -119,7 +119,7 @@ func TestBusyDiscardConfirmationCanCancel(t *testing.T) {
 	a.confirm = &confirmModal{kind: confirmKindRevert, files: []string{"//workspace/selected.txt"}}
 	a.cmdSubmitMarkedFilter([]p4.OpenedFile{{ClientFile: "//workspace/other.txt", Action: p4.ActionAdd}}, "description")
 	t.Cleanup(a.opCancel)
-	_, cmd := a.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	_, cmd := a.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
 	if unwrapActivityResult(cmd) != nil || a.confirm != nil || !a.opRunning {
 		t.Fatal("Escape did not cancel the confirmation independently of the operation")
 	}

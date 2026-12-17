@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"strings"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 
 	"github.com/solessfir/lazyp4/internal/p4"
 )
@@ -57,7 +57,7 @@ func (p *ResolvePane) Init() tea.Cmd { return nil }
 // Update handles navigation and launching the merge tool.
 func (p *ResolvePane) Update(msg tea.Msg) tea.Cmd {
 	switch m := msg.(type) {
-	case tea.KeyMsg:
+	case tea.KeyPressMsg:
 		switch m.String() {
 		case "j", "down":
 			if p.cursor < len(p.conflicts)-1 {
@@ -133,7 +133,7 @@ func (p *ResolvePane) View() string {
 	if innerH < 1 {
 		innerH = 1
 	}
-	rendered := border.Width(innerW).Height(innerH).Render(p.renderLines(innerH))
+	rendered := border.Width(innerW + 2).Height(innerH + 2).Render(p.renderLines(innerH))
 	return injectTitle(rendered, "5", "Conflicts", p.width, p.focused)
 }
 

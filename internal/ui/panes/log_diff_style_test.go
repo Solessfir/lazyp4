@@ -1,25 +1,18 @@
 package panes
 
 import (
+	"image/color"
 	"regexp"
 	"strings"
 	"testing"
 	"unicode"
 	"unicode/utf8"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
-	"github.com/muesli/termenv"
 	"github.com/solessfir/lazyp4/internal/p4"
 )
-
-func forcePaneColors(t *testing.T) {
-	t.Helper()
-	profile := lipgloss.ColorProfile()
-	lipgloss.SetColorProfile(termenv.TrueColor)
-	t.Cleanup(func() { lipgloss.SetColorProfile(profile) })
-}
 
 func checkPaneLines(t *testing.T, view string, width, height int) []string {
 	t.Helper()
@@ -36,7 +29,6 @@ func checkPaneLines(t *testing.T, view string, width, height int) []string {
 }
 
 func TestHistoryCompactRowsAndSelectedMetadata(t *testing.T) {
-	forcePaneColors(t)
 	p := NewLogPane("5", "History")
 	p.SetSize(64, 6)
 	p.SetEntries([]p4.FilelogEntry{
@@ -66,16 +58,16 @@ func TestHistoryCompactRowsAndSelectedMetadata(t *testing.T) {
 }
 
 func TestHistoryAuthorColorsMatchLazygit(t *testing.T) {
-	want := map[string]lipgloss.Color{
+	want := map[string]string{
 		"solessfir": "#efe83b",
 		"Jane Doe":  "#502ed7",
 		"张伟":        "#b6dd1b",
 		"bob":       "#f813e1",
 	}
-	seen := map[lipgloss.Color]string{}
-	for author, color := range want {
-		if got := authorColor(author); got != color || authorColor(author) != got {
-			t.Errorf("author %q color = %q, want stable %q", author, got, color)
+	seen := map[color.Color]string{}
+	for author, hex := range want {
+		if got := authorColor(author); got != lipgloss.Color(hex) || authorColor(author) != got {
+			t.Errorf("author %q color = %v, want stable %q", author, got, hex)
 		}
 		if other, exists := seen[authorColor(author)]; exists {
 			t.Errorf("authors %q and %q unexpectedly share a color", author, other)
@@ -142,7 +134,7 @@ func TestHistoryWrappingPreservesDescriptionAndEntryMapping(t *testing.T) {
 	if p.SelectedChange() != "119" {
 		t.Fatal("clicking the second entry used obsolete line offsets")
 	}
-	p.Update(tea.KeyMsg{Type: tea.KeyDown})
+	p.Update(tea.KeyPressMsg{Code: tea.KeyDown})
 	p.SetSize(28, 4)
 	lines = checkPaneLines(t, p.View(), 28, 4)
 	if p.SelectedChange() != "118" || p.ScrollOffset() == 0 || !strings.Contains(strings.Join(lines[1:3], "\n"), "CL 118") {
@@ -151,7 +143,6 @@ func TestHistoryWrappingPreservesDescriptionAndEntryMapping(t *testing.T) {
 }
 
 func TestDiffWrapPreservesUnicodeTabsAndHunkContextStyle(t *testing.T) {
-	forcePaneColors(t)
 	const raw = "+日本語 with a long unbrokenidentifier終端\n-\tTabbed 日本語\n@@ -1,2 +1,3 @@ function_context"
 	withoutSpace := func(s string) string {
 		return strings.Map(func(r rune) rune {
@@ -180,7 +171,7 @@ func TestDiffWrapPreservesUnicodeTabsAndHunkContextStyle(t *testing.T) {
 	if !regexp.MustCompile("\x1b\\[(?:[0-9]+;)*36(?:;[0-9]+)*m").MatchString(hunk) {
 		t.Fatalf("hunk range lost its cyan foreground: %q", hunk)
 	}
-	if !strings.Contains(hunk, "\x1b[0m function_context") {
+	if !regexp.MustCompile("\x1b\\[0?m function_context").MatchString(hunk) {
 		t.Fatalf("hunk context inherited the range color: %q", hunk)
 	}
 }
@@ -189,18 +180,18 @@ func TestDiffResizePreservesScrollAndNewContentResetsIt(t *testing.T) {
 	p := NewDiffPane()
 	p.SetSize(40, 6)
 	p.SetContent(strings.Repeat("+long line 日本語 with more words\n", 20))
-	p.Update(tea.KeyMsg{Type: tea.KeyDown})
-	if p.viewport.YOffset == 0 {
+	p.Update(tea.KeyPressMsg{Code: tea.KeyDown})
+	if p.viewport.YOffset() == 0 {
 		t.Fatal("diff navigation did not scroll")
 	}
-	offset := p.viewport.YOffset
+	offset := p.viewport.YOffset()
 	p.SetSize(28, 6)
 	checkPaneLines(t, p.View(), 28, 6)
-	if p.viewport.YOffset != offset {
-		t.Fatalf("resize reset diff scroll from %d to %d", offset, p.viewport.YOffset)
+	if p.viewport.YOffset() != offset {
+		t.Fatalf("resize reset diff scroll from %d to %d", offset, p.viewport.YOffset())
 	}
 	p.SetContent("+replacement")
-	if p.viewport.YOffset != 0 || !strings.Contains(ansi.Strip(p.View()), "+replacement") {
+	if p.viewport.YOffset() != 0 || !strings.Contains(ansi.Strip(p.View()), "+replacement") {
 		t.Fatal("new diff did not reset to its first line")
 	}
 }

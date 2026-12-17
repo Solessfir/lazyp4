@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/solessfir/lazyp4/internal/p4"
 )
 
@@ -55,8 +55,8 @@ func TestLoginInfoPreservesUnchangedBrowserState(t *testing.T) {
 			})
 			a.browserPane.NavigateTo("//workspace/dir/b.txt")
 			if filter {
-				a.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}})
-				a.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'b'}})
+				a.Update(tea.KeyPressMsg{Code: '/', Text: "/"})
+				a.Update(tea.KeyPressMsg{Code: 'b', Text: "b"})
 			}
 			a.cmdDiff("//streams/main/dir/b.txt")
 			a.cmdFilelog("//streams/main/dir/b.txt")

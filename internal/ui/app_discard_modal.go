@@ -5,13 +5,13 @@ import (
 	"path/filepath"
 	"strings"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/solessfir/lazyp4/internal/ui/panes"
 )
 
-func (a *App) handleDiscardKey(key tea.KeyMsg) (tea.Model, tea.Cmd) {
+func (a *App) handleDiscardKey(key tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	c := a.confirm
 	cancelRow := 1
 	if len(c.localToDelete) > 0 {
@@ -77,7 +77,7 @@ func (a *App) renderDiscardModal() string {
 		row = ansi.Truncate(row, innerW, "…")
 		rows[i] = row + style.Render(strings.Repeat(" ", max(0, innerW-lipgloss.Width(row))))
 	}
-	box := lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).Width(innerW)
+	box := lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).Width(innerW + 2)
 	menu := box.BorderForeground(lipgloss.Color("4")).Render(strings.Join(rows, "\n"))
 	menu = panes.InjectTitle(menu, "", "Discard changes", width, true)
 	menu = panes.InjectFooter(menu, fmt.Sprintf("%d of %d", cursor+1, len(labels)), true)

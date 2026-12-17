@@ -6,10 +6,9 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
-	"github.com/muesli/termenv"
 	"github.com/solessfir/lazyp4/internal/p4"
 )
 
@@ -18,7 +17,7 @@ func openSearchableHelp(t *testing.T, width, height int) *App {
 	a := New(&p4.Client{}, 0, "", false)
 	a.active = paneLog
 	a.Update(tea.WindowSizeMsg{Width: width, Height: height})
-	a.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'?'}})
+	a.Update(tea.KeyPressMsg{Code: '?', Text: "?"})
 	return a
 }
 
@@ -54,15 +53,15 @@ func TestHelpSearchMatchesDescriptionsAndKeyAliases(t *testing.T) {
 func TestHelpSearchConsumesLettersPasteAndUnicodeEditing(t *testing.T) {
 	a := openSearchableHelp(t, 40, 12)
 	a.helpViewport.GotoBottom()
-	a.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("jkq@?")})
-	if !a.showHelp || a.helpFilter.Value() != "jkq@?" || a.helpViewport.YOffset != 0 || a.active != paneLog || a.checkout != nil {
+	a.Update(tea.KeyPressMsg{Code: tea.KeyExtended, Text: "jkq@?"})
+	if !a.showHelp || a.helpFilter.Value() != "jkq@?" || a.helpViewport.YOffset() != 0 || a.active != paneLog || a.checkout != nil {
 		t.Fatal("search letters triggered shortcuts, closed help, or failed to reset scrolling")
 	}
-	a.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	a.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
 	if !a.showHelp || a.helpFilter.Value() != "" {
 		t.Fatal("first Escape did not clear the query")
 	}
-	a.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("特🌿\n\r\t\x1b\x00q"), Paste: true})
+	a.Update(tea.PasteMsg{Content: "特🌿\n\r\t\x1b\x00q"})
 	query := a.helpFilter.Value()
 	if !utf8.ValidString(query) || !strings.Contains(query, "特🌿") || !strings.Contains(query, "q") {
 		t.Fatalf("paste lost printable Unicode: %q", query)
@@ -72,40 +71,40 @@ func TestHelpSearchConsumesLettersPasteAndUnicodeEditing(t *testing.T) {
 			t.Fatalf("paste retained control character %U", r)
 		}
 	}
-	a.Update(tea.KeyMsg{Type: tea.KeyEsc})
-	a.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("特🌿")})
-	a.Update(tea.KeyMsg{Type: tea.KeyBackspace})
+	a.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
+	a.Update(tea.KeyPressMsg{Code: tea.KeyExtended, Text: "特🌿"})
+	a.Update(tea.KeyPressMsg{Code: tea.KeyBackspace})
 	if a.helpFilter.Value() != "特" {
 		t.Fatalf("backspace failed to edit Unicode: %q", a.helpFilter.Value())
 	}
-	a.Update(tea.KeyMsg{Type: tea.KeyLeft})
-	a.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'x'}})
+	a.Update(tea.KeyPressMsg{Code: tea.KeyLeft})
+	a.Update(tea.KeyPressMsg{Code: 'x', Text: "x"})
 	if a.helpFilter.Value() != "x特" {
 		t.Fatal("cursor editing did not insert into the query")
 	}
 }
 
 func TestHelpCloseKeysNeverExecuteUnderlyingAction(t *testing.T) {
-	for _, key := range []tea.KeyMsg{{Type: tea.KeyEnter}, {Type: tea.KeyCtrlC}} {
+	for _, key := range []tea.KeyPressMsg{{Code: tea.KeyEnter}, {Code: 'c', Mod: tea.ModCtrl}} {
 		a := openSearchableHelp(t, 120, 40)
-		a.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("checkout")})
+		a.Update(tea.KeyPressMsg{Code: tea.KeyExtended, Text: "checkout"})
 		a.Update(key)
 		if a.showHelp || a.checkout != nil || a.opRunning || a.active != paneLog {
 			t.Fatalf("close key %q executed an underlying action or changed focus", key.String())
 		}
 	}
 	a := openSearchableHelp(t, 120, 40)
-	a.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("@?")})
+	a.Update(tea.KeyPressMsg{Code: tea.KeyExtended, Text: "@?"})
 	if !a.showHelp || a.helpFilter.Value() != "@?" {
 		t.Fatal("question mark inside a query closed help")
 	}
-	a.Update(tea.KeyMsg{Type: tea.KeyEsc})
-	a.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	a.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
+	a.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
 	if a.showHelp {
 		t.Fatal("second Escape did not close help")
 	}
 	a = openSearchableHelp(t, 120, 40)
-	a.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'?'}})
+	a.Update(tea.KeyPressMsg{Code: '?', Text: "?"})
 	if a.showHelp {
 		t.Fatal("question mark did not close an empty-query help window")
 	}
@@ -114,15 +113,15 @@ func TestHelpCloseKeysNeverExecuteUnderlyingAction(t *testing.T) {
 func TestHelpSearchKeepsPopupHeightAndQueryOnAsyncResize(t *testing.T) {
 	a := openSearchableHelp(t, 120, 40)
 	height := lipgloss.Height(a.renderHelpModal())
-	a.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'x'}})
+	a.Update(tea.KeyPressMsg{Code: 'x', Text: "x"})
 	if lipgloss.Height(a.renderHelpModal()) != height {
 		t.Fatal("opening the filter field changed the anchored popup height")
 	}
-	a.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("definitely-no-such-binding")})
+	a.Update(tea.KeyPressMsg{Code: tea.KeyExtended, Text: "definitely-no-such-binding"})
 	if lipgloss.Height(a.renderHelpModal()) != height {
 		t.Fatal("filter results changed the anchored popup height")
 	}
-	a.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(strings.Repeat("特🌿", 20)), Paste: true})
+	a.Update(tea.PasteMsg{Content: strings.Repeat("特🌿", 20)})
 	query, position := a.helpFilter.Value(), a.helpFilter.Position()
 	a.Update(statusMsg{text: "async action completed"})
 	a.Update(tea.WindowSizeMsg{Width: 20, Height: 8})
@@ -130,17 +129,17 @@ func TestHelpSearchKeepsPopupHeightAndQueryOnAsyncResize(t *testing.T) {
 	if !a.showHelp || a.helpFilter.Value() != query || a.helpFilter.Position() != position || a.active != paneLog {
 		t.Fatal("async completion or resize changed search state or context")
 	}
-	if !utf8.ValidString(view) || lipgloss.Width(view) > 18 || lipgloss.Height(view) > 7 || lipgloss.Height(a.View()) > 8 {
+	if !utf8.ValidString(view) || lipgloss.Width(view) > 18 || lipgloss.Height(view) > 7 || lipgloss.Height(a.View().Content) > 8 {
 		t.Fatalf("narrow filtered help overflows: %dx%d", lipgloss.Width(view), lipgloss.Height(view))
 	}
 }
 
 func TestHelpFilteredEndShowsLastBindingAtSmallHeight(t *testing.T) {
 	a := openSearchableHelp(t, 20, 8)
-	a.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'@'}})
+	a.Update(tea.KeyPressMsg{Code: '@', Text: "@"})
 	rows := strings.Split(ansi.Strip(a.helpContent()), "\n")
 	last := rows[len(rows)-1]
-	a.Update(tea.KeyMsg{Type: tea.KeyEnd})
+	a.Update(tea.KeyPressMsg{Code: tea.KeyEnd})
 	if a.helpFilter.Value() != "@" || !strings.Contains(ansi.Strip(a.renderHelpModal()), last) {
 		t.Fatalf("End failed to expose the last binding with filter intact: last %q, view %q", last, ansi.Strip(a.renderHelpModal()))
 	}
@@ -152,7 +151,7 @@ func TestHelpHintAndBindingCountFollowFilteringAndScrolling(t *testing.T) {
 	if !strings.Contains(strings.Split(view, "\n")[0], "──(Type to filter) ╮") || !strings.Contains(view, "1 of 15") {
 		t.Fatalf("help lacks its filter hint or binding count: %q", view)
 	}
-	a.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("@enter")})
+	a.Update(tea.KeyPressMsg{Code: tea.KeyExtended, Text: "@enter"})
 	if view = ansi.Strip(a.renderHelpModal()); !strings.Contains(view, "1 of 1") || strings.Contains(view, "(Type to filter)") {
 		t.Fatalf("filtered help has an incorrect count or redundant hint: %q", view)
 	}
@@ -160,28 +159,25 @@ func TestHelpHintAndBindingCountFollowFilteringAndScrolling(t *testing.T) {
 	if !strings.Contains(lines[len(lines)-2], "Filter ('@' for keybindings): @enter") || !strings.HasPrefix(lines[len(lines)-3], "├") || !strings.HasSuffix(lines[len(lines)-3], "┤") || !strings.Contains(view, "─── Local") {
 		t.Fatalf("filter field lacks its lower divider or matching section: %q", view)
 	}
-	a.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("nonexistent")})
+	a.Update(tea.KeyPressMsg{Code: tea.KeyExtended, Text: "nonexistent"})
 	if view = ansi.Strip(a.renderHelpModal()); !strings.Contains(view, "0 of 0") {
 		t.Fatalf("empty results retained a binding count: %q", view)
 	}
-	a.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	a.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
 	a.Update(tea.WindowSizeMsg{Width: 40, Height: 12})
-	a.Update(tea.KeyMsg{Type: tea.KeyDown})
-	a.Update(tea.KeyMsg{Type: tea.KeyDown})
+	a.Update(tea.KeyPressMsg{Code: tea.KeyDown})
+	a.Update(tea.KeyPressMsg{Code: tea.KeyDown})
 	if view = ansi.Strip(a.renderHelpModal()); !strings.Contains(view, "2 of 15") {
 		t.Fatalf("count includes the section heading or blank row: %q", view)
 	}
-	a.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'@'}})
-	a.Update(tea.KeyMsg{Type: tea.KeyEnd})
+	a.Update(tea.KeyPressMsg{Code: '@', Text: "@"})
+	a.Update(tea.KeyPressMsg{Code: tea.KeyEnd})
 	if view = ansi.Strip(a.renderHelpModal()); !strings.Contains(view, "11 of 15") {
 		t.Fatalf("count failed to follow filtered scrolling: %q", view)
 	}
 }
 
 func TestHelpTemporarilyHidesUnderlyingSelection(t *testing.T) {
-	profile := lipgloss.ColorProfile()
-	lipgloss.SetColorProfile(termenv.TrueColor)
-	t.Cleanup(func() { lipgloss.SetColorProfile(profile) })
 	a := New(&p4.Client{}, 0, "", false)
 	a.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
 	a.browserPane.SetRoot("//workspace")
@@ -189,19 +185,19 @@ func TestHelpTemporarilyHidesUnderlyingSelection(t *testing.T) {
 	if !strings.Contains(a.browserPane.View(), "48;") {
 		t.Fatal("browser lacks its initial selection highlight")
 	}
-	a.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'?'}})
-	a.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("sync")})
+	a.Update(tea.KeyPressMsg{Code: '?', Text: "?"})
+	a.Update(tea.KeyPressMsg{Code: tea.KeyExtended, Text: "sync"})
 	a.Update(statusMsg{text: "async operation completed"})
 	a.Update(tea.WindowSizeMsg{Width: 100, Height: 30})
 	a.updateFocus()
 	if strings.Contains(a.browserPane.View(), "48;") || a.active != paneBrowser || a.browserPane.SelectedPath() != selection {
 		t.Fatal("help retained the background highlight or changed the underlying selection")
 	}
-	a.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	a.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
 	if !a.showHelp || strings.Contains(a.browserPane.View(), "48;") {
 		t.Fatal("clearing the filter restored the background highlight too soon")
 	}
-	a.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	a.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
 	if a.showHelp || !strings.Contains(a.browserPane.View(), "48;") || a.browserPane.SelectedPath() != selection {
 		t.Fatal("closing help failed to restore the original selection highlight")
 	}

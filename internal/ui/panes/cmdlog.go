@@ -3,9 +3,9 @@ package panes
 import (
 	"strings"
 
-	"github.com/charmbracelet/bubbles/viewport"
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/bubbles/v2/viewport"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 )
 
 // CmdLogHeight is the fixed outer height of the log pane.
@@ -32,13 +32,13 @@ type CmdLogPane struct {
 }
 
 func NewCmdLogPane() *CmdLogPane {
-	vp := viewport.New(80, CmdLogHeight-2)
+	vp := newViewport(viewport.WithWidth(80), viewport.WithHeight(CmdLogHeight-2))
 	return &CmdLogPane{viewport: vp}
 }
 
 func (p *CmdLogPane) SetWidth(w int) {
 	p.width = w
-	p.viewport.Width = w - 2
+	p.viewport.SetWidth(w - 2)
 	p.rebuildContent()
 }
 
@@ -87,6 +87,6 @@ func (p *CmdLogPane) View() string {
 	if innerW < 1 {
 		innerW = 1
 	}
-	rendered := styleBlurBorder.Width(innerW).Height(CmdLogHeight - 2).Render(p.viewport.View())
+	rendered := styleBlurBorder.Width(innerW + 2).Height(CmdLogHeight).Render(p.viewport.View())
 	return injectTitle(rendered, "", "Log", p.width, false)
 }

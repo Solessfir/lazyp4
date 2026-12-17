@@ -4,8 +4,8 @@ import (
 	"sort"
 	"strings"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 
 	"github.com/solessfir/lazyp4/internal/p4"
 )
@@ -738,13 +738,14 @@ func (p *BrowserPane) flattenNode(node *browserNode, depth int) {
 
 func (p *BrowserPane) Update(msg tea.Msg) tea.Cmd {
 	switch m := msg.(type) {
-	case tea.KeyMsg:
+	case tea.PasteMsg:
 		if p.filterMode {
-			if m.Type == tea.KeyRunes && m.Paste {
-				p.filter += sanitizeFilterPaste(m.Runes)
-				p.filterCursor = 0
-				return nil
-			}
+			p.filter += sanitizeFilterPaste(m.Content)
+			p.filterCursor = 0
+		}
+		return nil
+	case tea.KeyPressMsg:
+		if p.filterMode {
 			rows := p.filteredRows()
 			switch m.String() {
 			case "esc":
@@ -771,8 +772,8 @@ func (p *BrowserPane) Update(msg tea.Msg) tea.Cmd {
 				}
 				return nil
 			default:
-				if len(m.Runes) == 1 {
-					p.filter += string(m.Runes)
+				if m.Text != "" {
+					p.filter += m.Text
 					p.filterCursor = 0
 				}
 				return nil
@@ -803,13 +804,13 @@ func (p *BrowserPane) Update(msg tea.Msg) tea.Cmd {
 		case "enter":
 			return p.toggleOrLoad()
 		}
-	case tea.MouseMsg:
+	case tea.MouseWheelMsg:
 		switch m.Button {
-		case tea.MouseButtonWheelUp:
+		case tea.MouseWheelUp:
 			if p.cursor > 0 {
 				p.cursor--
 			}
-		case tea.MouseButtonWheelDown:
+		case tea.MouseWheelDown:
 			if p.cursor < len(p.rows)-1 {
 				p.cursor++
 			}
@@ -921,7 +922,7 @@ func (p *BrowserPane) View() string {
 	if innerH < 1 {
 		innerH = 1
 	}
-	rendered := border.Width(innerW).Height(innerH).Render(p.renderLines(innerW, innerH))
+	rendered := border.Width(innerW + 2).Height(innerH + 2).Render(p.renderLines(innerW, innerH))
 	return injectTitle(rendered, "1", p.ModeLabel(), p.width, p.focused)
 }
 
@@ -1006,14 +1007,14 @@ func truncateName(name string, available int) string {
 
 func (p *BrowserPane) renderRow(row browserRow, maxW int) string {
 	indent := strings.Repeat("  ", row.depth)
-	prefixW := row.depth*2 + 2 // indent + icon/indicator (always 2 visible chars)
+	prefixW := row.depth*2 + 2 + iconPrefixWidth() // indent + arrow/indicator (always 2 visible chars) + file icon
 	name := truncateName(row.node.name, maxW-prefixW)
 	if row.node.isDir {
-		icon := "▶ "
+		arrow := "▶ "
 		if row.node.expanded {
-			icon = "▼ "
+			arrow = "▼ "
 		}
-		return styleBrowserDir.Render(indent + icon + name)
+		return styleBrowserDir.Render(indent+arrow) + styledIconPrefix(iconForDir(row.node.expanded)) + styleBrowserDir.Render(name)
 	}
 	var indicator string
 	switch {
@@ -1035,21 +1036,21 @@ func (p *BrowserPane) renderRow(row browserRow, maxW int) string {
 	default:
 		fileStyle = styleBrowserWsFile
 	}
-	return indent + indicator + fileStyle.Render(name)
+	return indent + indicator + styledIconPrefix(iconForFile(row.node.name)) + fileStyle.Render(name)
 }
 
 // renderRowPlain renders a row as plain text with no ANSI color codes, for use as
 // cursor row content (cursor background style is applied by the caller).
 func (p *BrowserPane) renderRowPlain(row browserRow, maxW int) string {
 	indent := strings.Repeat("  ", row.depth)
-	prefixW := row.depth*2 + 2
+	prefixW := row.depth*2 + 2 + iconPrefixWidth()
 	name := truncateName(row.node.name, maxW-prefixW)
 	if row.node.isDir {
-		icon := "▶ "
+		arrow := "▶ "
 		if row.node.expanded {
-			icon = "▼ "
+			arrow = "▼ "
 		}
-		return indent + icon + name
+		return indent + arrow + iconPrefix(iconForDir(row.node.expanded)) + name
 	}
 	var indicator string
 	switch {
@@ -1062,5 +1063,5 @@ func (p *BrowserPane) renderRowPlain(row browserRow, maxW int) string {
 	default:
 		indicator = "  "
 	}
-	return indent + indicator + name
+	return indent + indicator + iconPrefix(iconForFile(row.node.name)) + name
 }

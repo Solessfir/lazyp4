@@ -6,10 +6,9 @@ import (
 	"testing"
 	"unicode/utf8"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
-	"github.com/muesli/termenv"
 	"github.com/solessfir/lazyp4/internal/p4"
 )
 
@@ -107,7 +106,7 @@ func TestStreamsScrollToSelectionAcrossNavigationAndResize(t *testing.T) {
 	p.SetSize(32, 5)
 	p.SetStreams(streamFixture(), "//depot/main")
 	for range 5 {
-		p.Update(tea.KeyMsg{Type: tea.KeyDown})
+		p.Update(tea.KeyPressMsg{Code: tea.KeyDown})
 	}
 	lines := streamViewLines(t, p, 32, 5)
 	if p.SelectedStream() != "//other/dev" || p.ScrollOffset() != 3 || !strings.Contains(lines[3], "other-dev") {
@@ -122,7 +121,7 @@ func TestStreamsScrollToSelectionAcrossNavigationAndResize(t *testing.T) {
 		t.Fatalf("resize hid the selection: offset=%d, rows=%q", p.ScrollOffset(), lines[1:3])
 	}
 	for range 5 {
-		p.Update(tea.MouseMsg{Button: tea.MouseButtonWheelUp})
+		p.Update(tea.MouseWheelMsg{Button: tea.MouseWheelUp})
 	}
 	lines = streamViewLines(t, p, 32, 4)
 	if p.SelectedStream() != "//depot/main" || p.ScrollOffset() != 0 || !strings.Contains(lines[1], "main") {
@@ -137,9 +136,6 @@ func TestStreamsScrollToSelectionAcrossNavigationAndResize(t *testing.T) {
 }
 
 func TestStreamsCurrentSelectionRetainsGreen(t *testing.T) {
-	profile := lipgloss.ColorProfile()
-	lipgloss.SetColorProfile(termenv.TrueColor)
-	t.Cleanup(func() { lipgloss.SetColorProfile(profile) })
 
 	p := NewStreamsPane()
 	p.SetSize(32, 4)
@@ -224,9 +220,6 @@ func TestStreamsBadgeTruncationPreservesUnicodeAndWidth(t *testing.T) {
 }
 
 func TestStreamsSelectedBadgeRetainsSemanticColorsAndBackground(t *testing.T) {
-	profile := lipgloss.ColorProfile()
-	lipgloss.SetColorProfile(termenv.TrueColor)
-	t.Cleanup(func() { lipgloss.SetColorProfile(profile) })
 	backgroundCode := regexp.MustCompile("48;2;[0-9]+;[0-9]+;[0-9]+").FindString(cursorStyle(true).Render("x"))
 	for _, focused := range []bool{false, true} {
 		for _, active := range []bool{false, true} {

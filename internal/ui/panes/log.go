@@ -3,12 +3,13 @@ package panes
 import (
 	"crypto/md5"
 	"fmt"
+	"image/color"
 	"strconv"
 	"strings"
 
-	"github.com/charmbracelet/bubbles/viewport"
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/bubbles/v2/viewport"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/lucasb-eyer/go-colorful"
 
@@ -37,7 +38,7 @@ var (
 
 // NewLogPane creates an empty log pane with the given section number and name.
 func NewLogPane(num, name string) *LogPane {
-	vp := viewport.New(80, 20)
+	vp := newViewport(viewport.WithWidth(80), viewport.WithHeight(20))
 	return &LogPane{viewport: vp, titleNum: num, titleName: name}
 }
 
@@ -54,8 +55,8 @@ func (p *LogPane) SetSize(w, h int) {
 		innerH = 1
 	}
 	p.innerW = innerW
-	p.viewport.Width = innerW
-	p.viewport.Height = innerH
+	p.viewport.SetWidth(innerW)
+	p.viewport.SetHeight(innerH)
 	if len(p.entries) > 0 {
 		p.rerender()
 		p.scrollToCursor()
@@ -74,7 +75,7 @@ func (p *LogPane) SetDiffActive(active bool) {
 }
 
 // ScrollOffset returns the viewport's top line offset.
-func (p *LogPane) ScrollOffset() int { return p.viewport.YOffset }
+func (p *LogPane) ScrollOffset() int { return p.viewport.YOffset() }
 
 // SetCursorByLine moves the cursor to the entry that contains the given viewport line.
 func (p *LogPane) JumpTop() {
@@ -91,7 +92,7 @@ func (p *LogPane) JumpBottom() {
 }
 
 func (p *LogPane) SetCursorByLine(line int) {
-	absLine := p.viewport.YOffset + line
+	absLine := p.viewport.YOffset() + line
 	// Find the last entry whose offset is <= absLine.
 	idx := 0
 	for i, off := range p.entryOffsets {
@@ -135,7 +136,7 @@ func (p *LogPane) SetEntries(entries []p4.FilelogEntry) {
 	}
 	w := p.innerW
 	if w <= 0 {
-		w = p.viewport.Width
+		w = p.viewport.Width()
 	}
 	content, offsets := buildLogContent(entries, p.cursor, w, p.focused, p.currentCL)
 	p.entryOffsets = offsets
@@ -149,16 +150,16 @@ func (p *LogPane) Init() tea.Cmd { return nil }
 // Update handles j/k cursor movement and viewport scrolling.
 func (p *LogPane) Update(msg tea.Msg) tea.Cmd {
 	switch m := msg.(type) {
-	case tea.MouseMsg:
+	case tea.MouseWheelMsg:
 		switch m.Button {
-		case tea.MouseButtonWheelUp:
+		case tea.MouseWheelUp:
 			if p.cursor > 0 {
 				p.cursor--
 				p.rerender()
 				p.scrollToCursor()
 			}
 			return nil
-		case tea.MouseButtonWheelDown:
+		case tea.MouseWheelDown:
 			if p.cursor < len(p.entries)-1 {
 				p.cursor++
 				p.rerender()
@@ -166,7 +167,7 @@ func (p *LogPane) Update(msg tea.Msg) tea.Cmd {
 			}
 			return nil
 		}
-	case tea.KeyMsg:
+	case tea.KeyPressMsg:
 		switch m.String() {
 		case "j", "down":
 			if p.cursor < len(p.entries)-1 {
@@ -203,7 +204,7 @@ func (p *LogPane) View() string {
 	if innerH < 1 {
 		innerH = 1
 	}
-	rendered := border.Width(innerW).Height(innerH).Render(p.viewport.View())
+	rendered := border.Width(innerW + 2).Height(innerH + 2).Render(p.viewport.View())
 	rendered = injectDualTitle(rendered, p.titleNum, "Diff", p.titleName, p.diffActive, p.width, p.focused)
 	if len(p.entries) > 0 {
 		e := p.entries[p.cursor]
@@ -232,7 +233,7 @@ func (p *LogPane) View() string {
 func (p *LogPane) rerender() {
 	w := p.innerW
 	if w <= 0 {
-		w = p.viewport.Width
+		w = p.viewport.Width()
 	}
 	content, offsets := buildLogContent(p.entries, p.cursor, w, p.focused, p.currentCL)
 	p.entryOffsets = offsets
@@ -244,10 +245,10 @@ func (p *LogPane) scrollToCursor() {
 		return
 	}
 	line := p.entryOffsets[p.cursor]
-	if line < p.viewport.YOffset {
-		p.viewport.YOffset = line
-	} else if line >= p.viewport.YOffset+p.viewport.Height {
-		p.viewport.YOffset = line - p.viewport.Height + 1
+	if line < p.viewport.YOffset() {
+		p.viewport.SetYOffset(line)
+	} else if line >= p.viewport.YOffset()+p.viewport.Height() {
+		p.viewport.SetYOffset(line - p.viewport.Height() + 1)
 	}
 }
 
@@ -317,7 +318,7 @@ func shortAuthor(author string) string {
 	return author + strings.Repeat(" ", max(0, 2-ansi.StringWidth(author)))
 }
 
-func authorColor(author string) lipgloss.Color {
+func authorColor(author string) color.Color {
 	hash := md5.Sum([]byte(author))
 	fraction := func(bytes []byte) float64 {
 		sum := 0

@@ -3,8 +3,8 @@ package ui
 import (
 	"strings"
 
-	"github.com/charmbracelet/bubbles/textinput"
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/bubbles/v2/textinput"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/solessfir/lazyp4/internal/ui/panes"
 )
@@ -24,16 +24,20 @@ func (a *App) renderModalBox(title, body string) string {
 		lines[maxLines-1] = ansi.Truncate(lines[maxLines-1], bodyWidth-1, "") + "…"
 	}
 	box := lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).
-		BorderForeground(lipgloss.Color("4")).Padding(0, 1).Width(width - 2)
+		BorderForeground(lipgloss.Color("4")).Padding(0, 1).Width(width)
 	rendered := box.Render(strings.Join(lines, "\n"))
 	return panes.InjectTitle(rendered, "", title, width, true)
 }
 
 func (a *App) modalInputView(input textinput.Model) string {
 	input.Prompt = ""
-	input.Width = max(1, a.popupWidth(80)-5)
-	input.TextStyle = lipgloss.NewStyle()
-	input.PlaceholderStyle = lipgloss.NewStyle().Faint(true)
+	input.SetWidth(max(1, a.popupWidth(80)-5))
+	styles := input.Styles()
+	styles.Focused.Text = lipgloss.NewStyle()
+	styles.Focused.Placeholder = lipgloss.NewStyle().Faint(true)
+	styles.Blurred.Text = styles.Focused.Text
+	styles.Blurred.Placeholder = styles.Focused.Placeholder
+	input.SetStyles(styles)
 	// Force the resized copy's scrolling to recalculate even when the caret stays in its old window.
 	position := input.Position()
 	input.CursorEnd()

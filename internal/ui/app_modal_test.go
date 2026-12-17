@@ -8,11 +8,10 @@ import (
 	"testing"
 	"unicode/utf8"
 
-	"github.com/charmbracelet/bubbles/textinput"
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/bubbles/v2/textinput"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
-	"github.com/muesli/termenv"
 	"github.com/solessfir/lazyp4/internal/p4"
 )
 
@@ -76,10 +75,10 @@ func TestModalRenderersFitResizesAndPreserveInputs(t *testing.T) {
 				}
 				snapshots := make([]snapshot, len(inputs))
 				for i, input := range inputs {
-					input.Width = 50
+					input.SetWidth(50)
 					input.SetValue(long)
 					input.SetCursor(7)
-					snapshots[i] = snapshot{input.Value(), input.Prompt, input.Position(), input.Width, input.Focused(), input.EchoMode}
+					snapshots[i] = snapshot{input.Value(), input.Prompt, input.Position(), input.Width(), input.Focused(), input.EchoMode}
 				}
 				view := render()
 				lines := strings.Split(view, "\n")
@@ -97,13 +96,13 @@ func TestModalRenderersFitResizesAndPreserveInputs(t *testing.T) {
 				if name == "login" && strings.Contains(ansi.Strip(view), "long_") {
 					t.Fatal("password rendered without masking")
 				}
-				if frame := a.View(); len(strings.Split(frame, "\n")) > size.Height {
+				if frame := a.View().Content; len(strings.Split(frame, "\n")) > size.Height {
 					t.Fatal("modal frame exceeds terminal height")
 				}
 				a.Update(tea.WindowSizeMsg{Width: 20, Height: 8})
 				a.View()
 				for i, input := range inputs {
-					got := snapshot{input.Value(), input.Prompt, input.Position(), input.Width, input.Focused(), input.EchoMode}
+					got := snapshot{input.Value(), input.Prompt, input.Position(), input.Width(), input.Focused(), input.EchoMode}
 					if got != snapshots[i] {
 						t.Fatal("rendering or resizing changed the captured input value, cursor, focus, or masking")
 					}
@@ -153,7 +152,7 @@ func TestBusySubmitModalRetainsDescriptionUntilRetry(t *testing.T) {
 	m.input.SetValue("captured description")
 	a.modal = m
 	a.opRunning, a.opName, a.opID = true, "Resolving", 7
-	_, cmd := a.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	_, cmd := a.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if unwrapActivityResult(cmd) != nil || a.modal != m {
 		t.Fatal("busy submit discarded its description or started an operation")
 	}
@@ -162,7 +161,7 @@ func TestBusySubmitModalRetainsDescriptionUntilRetry(t *testing.T) {
 	if a.modal != m || m.input.Value() != "captured description" || a.opRunning {
 		t.Fatal("completion or resize changed the queued submit form")
 	}
-	_, cmd = a.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	_, cmd = a.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if a.opCancel != nil {
 		t.Cleanup(a.opCancel)
 	}
@@ -178,12 +177,12 @@ func TestBusyCheckoutWithoutOpenFilesPreservesCapturedTarget(t *testing.T) {
 	co := &checkoutModal{cl: "41", stream: "//depot/frozen"}
 	a.checkout = co
 	a.opRunning, a.opName, a.opID = true, "Resolving", 7
-	_, cmd := a.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	_, cmd := a.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if unwrapActivityResult(cmd) != nil || a.checkout != co {
 		t.Fatal("busy checkout lost its confirmation or started syncing")
 	}
 	a.Update(opEndMsg{id: 7})
-	_, cmd = a.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	_, cmd = a.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	result, ok := unwrapActivityResult(cmd).(syncToCLDoneMsg)
 	if !ok || result.err != nil || a.checkout != nil || !a.opRunning {
 		t.Fatalf("idle checkout retry did not execute: %#v", result)
@@ -199,7 +198,7 @@ func TestBusyMoveAndIntegrationModalsPreserveInput(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			a := New(&p4.Client{}, 0, "", false)
 			a.opRunning, a.opName = true, "Resolving"
-			key := tea.KeyMsg{Type: tea.KeyEnter}
+			key := tea.KeyPressMsg{Code: tea.KeyEnter}
 			if name == "move" {
 				a.moveModal = &moveCLModal{input: textinput.New(), files: []p4.OpenedFile{{ClientFile: "//workspace/frozen.txt"}}}
 				a.moveModal.input.SetValue("41")
@@ -210,7 +209,7 @@ func TestBusyMoveAndIntegrationModalsPreserveInput(t *testing.T) {
 				a.integrateModal.targetInput.SetValue("//depot/target/...")
 			} else {
 				a.integrateModal = newIntegrateModalStream("//depot/frozen", "//depot/main")
-				key = tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'m'}}
+				key = tea.KeyPressMsg{Code: 'm', Text: "m"}
 			}
 			move, integrate := a.moveModal, a.integrateModal
 			_, cmd := a.Update(key)
@@ -227,15 +226,12 @@ func TestBusyMoveAndIntegrationModalsPreserveInput(t *testing.T) {
 }
 
 func TestHelpResizeClampsScrollAndKeepsSemanticColors(t *testing.T) {
-	profile := lipgloss.ColorProfile()
-	lipgloss.SetColorProfile(termenv.TrueColor)
-	t.Cleanup(func() { lipgloss.SetColorProfile(profile) })
 	a := New(&p4.Client{}, 0, "", false)
 	a.showHelp = true
 	a.Update(tea.WindowSizeMsg{Width: 40, Height: 12})
 	a.helpViewport.GotoBottom()
 	a.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
-	if a.helpViewport.YOffset > max(0, a.helpViewport.TotalLineCount()-a.helpViewport.Height) {
+	if a.helpViewport.YOffset() > max(0, a.helpViewport.TotalLineCount()-a.helpViewport.Height()) {
 		t.Fatal("growing the help viewport left its scroll offset beyond content")
 	}
 	content := a.helpContent()
@@ -250,7 +246,7 @@ func TestModalInputShrinkRecalculatesMidCaretWindow(t *testing.T) {
 	a := New(&p4.Client{}, 0, "", false)
 	a.width = 20
 	input := textinput.New()
-	input.Width = 50
+	input.SetWidth(50)
 	input.SetValue(strings.Repeat("特🌿abcdefghij", 10))
 	input.SetCursor(25)
 	input.View()
@@ -258,7 +254,7 @@ func TestModalInputShrinkRecalculatesMidCaretWindow(t *testing.T) {
 	if strings.Contains(view, "\n") || lipgloss.Width(view) > a.popupWidth(80)-4 {
 		t.Fatalf("resized input overflows at width 20 with caret 25: width %d, %q", lipgloss.Width(view), ansi.Strip(view))
 	}
-	if input.Width != 50 || input.Position() != 25 || input.Value() != strings.Repeat("特🌿abcdefghij", 10) {
+	if input.Width() != 50 || input.Position() != 25 || input.Value() != strings.Repeat("特🌿abcdefghij", 10) {
 		t.Fatal("rendering changed the original input window, caret, or value")
 	}
 }
@@ -279,7 +275,7 @@ func TestBusyModalFooterKeepsProgressAndInputHints(t *testing.T) {
 	if strings.Contains(footer, "c - cancel") || lipgloss.Width(footer) > a.width {
 		t.Fatalf("busy modal footer advertises unavailable cancellation or overflows: %q", footer)
 	}
-	a.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'c'}})
+	a.Update(tea.KeyPressMsg{Code: 'c', Text: "c"})
 	if canceled || !a.opRunning || a.modal.input.Value() != "c" {
 		t.Fatal("typing c in the form canceled the background operation")
 	}

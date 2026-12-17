@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/solessfir/lazyp4/internal/p4"
 )
 
@@ -54,9 +54,9 @@ func TestMetadataRejectsObsoleteResponses(t *testing.T) {
 				if invalidate == "info query" {
 					a.cmdInfo()
 				}
-				before := a.View()
+				before := a.View().Content
 				a.Update(old)
-				if a.View() != before || kind == "streams" && (len(a.streams) != 2 || a.streams[0].Path != "//current/a") {
+				if a.View().Content != before || kind == "streams" && (len(a.streams) != 2 || a.streams[0].Path != "//current/a") {
 					t.Fatal("obsolete metadata replaced the current result")
 				}
 			})

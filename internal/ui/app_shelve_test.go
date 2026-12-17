@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/charmbracelet/bubbles/textinput"
-	tea "github.com/charmbracelet/bubbletea"
+	"charm.land/bubbles/v2/textinput"
+	tea "charm.land/bubbletea/v2"
 	"github.com/solessfir/lazyp4/internal/p4"
 )
 
@@ -27,7 +27,7 @@ func TestShelvingBlocksMutationsUntilCompletion(t *testing.T) {
 			}
 			id := a.opID
 			a.active = paneStreams
-			_, switchCmd := a.Update(tea.KeyMsg{Type: tea.KeyEnter})
+			_, switchCmd := a.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 			if unwrapActivityResult(switchCmd) != nil || a.streamSwitch != nil {
 				t.Fatal("stream switch started while shelving")
 			}
@@ -85,7 +85,7 @@ func TestCheckoutBlocksMutationsUntilCompletion(t *testing.T) {
 				}
 				id := a.opID
 				a.active = paneStreams
-				_, switchCmd := a.Update(tea.KeyMsg{Type: tea.KeyEnter})
+				_, switchCmd := a.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 				if unwrapActivityResult(switchCmd) != nil || a.streamSwitch != nil {
 					t.Fatal("stream switch started while checking out")
 				}
@@ -123,7 +123,7 @@ func TestBusyCheckoutRetryStillShelvesOpenFiles(t *testing.T) {
 	a.opRunning, a.opName = true, "Resolving"
 	co := &checkoutModal{cl: "99", stream: "//depot/main", hasFiles: true}
 	a.checkout = co
-	key := tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'y'}}
+	key := tea.KeyPressMsg{Code: 'y', Text: "y"}
 	_, cmd := a.Update(key)
 	if unwrapActivityResult(cmd) != nil || a.checkout != co || !a.opRunning {
 		t.Fatal("busy confirmation changed checkout or started an operation")

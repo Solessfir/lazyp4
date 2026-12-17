@@ -6,9 +6,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/charmbracelet/bubbles/spinner"
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/bubbles/v2/spinner"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/solessfir/lazyp4/internal/p4"
 )
@@ -145,7 +145,7 @@ func TestActivityProgressFooterRetainsCountsAndCancellation(t *testing.T) {
 	if lipgloss.Width(footer) > a.width || cancelled || !a.opRunning || a.opDone != 3 || a.opTotal != 8 {
 		t.Fatal("activity rendering changed progress state or exceeded footer width")
 	}
-	a.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'c'}})
+	a.Update(tea.KeyPressMsg{Code: 'c', Text: "c"})
 	if !cancelled || !a.opRunning {
 		t.Fatal("activity indicator changed cancellation behavior")
 	}
@@ -165,7 +165,7 @@ func TestActivityContinuesThroughModalResizeAndStopsWhenIdle(t *testing.T) {
 	if next == nil || a.activity.spinner.View() == before || !strings.Contains(footer, "Loading") || lipgloss.Width(footer) > 44 {
 		t.Fatalf("resized modal stopped or hid activity: %q", footer)
 	}
-	if a.confirm != confirmation || !strings.Contains(ansi.Strip(a.View()), "Discard changes") {
+	if a.confirm != confirmation || !strings.Contains(ansi.Strip(a.View().Content), "Discard changes") {
 		t.Fatal("activity tick or resize dismissed the confirmation")
 	}
 	a.Update(done())

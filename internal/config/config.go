@@ -45,6 +45,7 @@ type AuthConfig struct {
 type UIConfig struct {
 	FetchInterval   string `toml:"fetch_interval"`    // e.g. "10m", "30s". Empty = disabled.
 	PendingTreeView bool   `toml:"pending_tree_view"` // Start pending pane in tree view (default: true).
+	NerdFontIcons   bool   `toml:"nerd_font_icons"`   // Show file and folder icons; needs a Nerd Fonts v3 font.
 }
 
 // Load combines TOML preferences with effective native Perforce settings.

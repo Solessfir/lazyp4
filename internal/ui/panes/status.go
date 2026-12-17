@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/solessfir/lazyp4/internal/p4"
@@ -68,7 +68,7 @@ func (p *StatusPane) View() string {
 	if innerW < 1 {
 		innerW = 1
 	}
-	rendered := styleBlurBorder.Width(innerW).Height(1).Render(ansi.Truncate(p.line(), innerW, "…"))
+	rendered := styleBlurBorder.Width(innerW + 2).Height(3).Render(ansi.Truncate(p.line(), innerW, "…"))
 	return injectTitle(rendered, "", "Status", p.width, false)
 }
 

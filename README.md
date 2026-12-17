@@ -8,7 +8,7 @@ A terminal UI for [Perforce P4](https://www.perforce.com/products/helix-core), i
 
 - `p4` CLI installed and in `$PATH`
 - A configured Perforce workspace (`P4PORT`, `P4USER`, `P4CLIENT`, a P4CONFIG file, or the lazyp4 config file)
-- Go 1.25+ when installing with Go or building from source
+- Go 1.26+ when installing with Go or building from source
 
 ## Installation
 
@@ -77,6 +77,7 @@ store_password = false           # Opt in to password reads/writes in the system
 [ui]
 fetch_interval    = "10m"        # Background refresh interval (empty = disabled)
 pending_tree_view = true         # Start pending pane in tree view (false = flat list)
+nerd_font_icons   = false        # Show file and folder icons (requires a Nerd Fonts v3 font)
 
 [linux]
 file_manager = ""                # File manager for `o` key (e.g. "nemo"). Auto-detected if empty.

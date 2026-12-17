@@ -5,12 +5,13 @@ import (
 	"os"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"golang.org/x/term"
 
 	"github.com/solessfir/lazyp4/internal/config"
 	"github.com/solessfir/lazyp4/internal/p4"
 	"github.com/solessfir/lazyp4/internal/ui"
+	"github.com/solessfir/lazyp4/internal/ui/panes"
 )
 
 func main() {
@@ -48,8 +49,9 @@ func main() {
 		}
 	}
 
+	panes.SetNerdFontIcons(cfg.UI.NerdFontIcons)
 	app := ui.New(client, fetchInterval, cfg.Linux.FileManager, cfg.UI.PendingTreeView)
-	prog := tea.NewProgram(app, tea.WithAltScreen(), tea.WithMouseCellMotion())
+	prog := tea.NewProgram(app)
 	if _, err := prog.Run(); err != nil {
 		fmt.Fprintf(os.Stderr, "tui error: %v\n", err)
 		os.Exit(1)

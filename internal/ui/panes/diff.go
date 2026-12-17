@@ -3,9 +3,9 @@ package panes
 import (
 	"strings"
 
-	"github.com/charmbracelet/bubbles/viewport"
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/bubbles/v2/viewport"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -29,7 +29,7 @@ var (
 
 // NewDiffPane creates an empty diff pane.
 func NewDiffPane() *DiffPane {
-	vp := viewport.New(80, 20)
+	vp := newViewport(viewport.WithWidth(80), viewport.WithHeight(20))
 	return &DiffPane{viewport: vp}
 }
 
@@ -45,8 +45,8 @@ func (p *DiffPane) SetSize(w, h int) {
 	if innerH < 1 {
 		innerH = 1
 	}
-	p.viewport.Width = innerW
-	p.viewport.Height = innerH
+	p.viewport.SetWidth(innerW)
+	p.viewport.SetHeight(innerH)
 	if p.raw != "" {
 		p.rerender()
 	}
@@ -70,8 +70,8 @@ func (p *DiffPane) SetContent(raw string) {
 }
 
 func (p *DiffPane) rerender() {
-	p.viewport.SetContent(colorize(p.raw, p.viewport.Width))
-	p.viewport.SetYOffset(p.viewport.YOffset)
+	p.viewport.SetContent(colorize(p.raw, p.viewport.Width()))
+	p.viewport.SetYOffset(p.viewport.YOffset())
 }
 
 // Init satisfies tea.Model.
@@ -98,7 +98,7 @@ func (p *DiffPane) View() string {
 	if innerH < 1 {
 		innerH = 1
 	}
-	rendered := border.Width(innerW).Height(innerH).Render(p.viewport.View())
+	rendered := border.Width(innerW + 2).Height(innerH + 2).Render(p.viewport.View())
 	return injectDualTitle(rendered, "5", "Diff", "History", p.diffActive, p.width, p.focused)
 }
 

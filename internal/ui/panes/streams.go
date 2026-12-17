@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"strings"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/solessfir/lazyp4/internal/p4"
@@ -111,18 +111,18 @@ func (p *StreamsPane) SetCursor(idx int) {
 // Update handles j/k navigation.
 func (p *StreamsPane) Update(msg tea.Msg) tea.Cmd {
 	switch m := msg.(type) {
-	case tea.MouseMsg:
+	case tea.MouseWheelMsg:
 		switch m.Button {
-		case tea.MouseButtonWheelUp:
+		case tea.MouseWheelUp:
 			if p.cursor > 0 {
 				p.cursor--
 			}
-		case tea.MouseButtonWheelDown:
+		case tea.MouseWheelDown:
 			if p.cursor < len(p.visiblePaths)-1 {
 				p.cursor++
 			}
 		}
-	case tea.KeyMsg:
+	case tea.KeyPressMsg:
 		switch m.String() {
 		case "j", "down":
 			if p.cursor < len(p.visiblePaths)-1 {
@@ -267,7 +267,7 @@ func (p *StreamsPane) View() string {
 	if p.focused {
 		border = styleFocusBorder
 	}
-	rendered := border.Width(innerW).Height(innerH).Render(content)
+	rendered := border.Width(innerW + 2).Height(innerH + 2).Render(content)
 	rendered = injectTitle(rendered, "3", "Streams", p.width, p.focused)
 	if len(p.visiblePaths) > 0 {
 		counter := fmt.Sprintf("%d of %d", p.cursor+1, len(p.visiblePaths))

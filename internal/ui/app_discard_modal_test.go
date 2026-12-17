@@ -8,8 +8,8 @@ import (
 	"testing"
 	"unicode/utf8"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/solessfir/lazyp4/internal/p4"
 )
@@ -81,7 +81,7 @@ func TestDiscardMenuNavigationOnlyChangesSelection(t *testing.T) {
 				c.localToDelete = []string{"selected.txt"}
 				last = 2
 			}
-			for _, key := range []tea.KeyMsg{{Type: tea.KeyRunes, Runes: []rune{'j'}}, {Type: tea.KeyDown}, {Type: tea.KeyTab}} {
+			for _, key := range []tea.KeyPressMsg{{Code: 'j', Text: "j"}, {Code: tea.KeyDown}, {Code: tea.KeyTab}} {
 				c.cursor = 0
 				for i := 0; i < 4; i++ {
 					_, cmd := a.handleDiscardKey(key)
@@ -90,7 +90,7 @@ func TestDiscardMenuNavigationOnlyChangesSelection(t *testing.T) {
 					}
 				}
 			}
-			for _, key := range []tea.KeyMsg{{Type: tea.KeyRunes, Runes: []rune{'k'}}, {Type: tea.KeyUp}, {Type: tea.KeyShiftTab}} {
+			for _, key := range []tea.KeyPressMsg{{Code: 'k', Text: "k"}, {Code: tea.KeyUp}, {Code: tea.KeyTab, Mod: tea.ModShift}} {
 				c.cursor = last
 				for i := 0; i < 4; i++ {
 					_, cmd := a.handleDiscardKey(key)
@@ -104,7 +104,7 @@ func TestDiscardMenuNavigationOnlyChangesSelection(t *testing.T) {
 }
 
 func TestDiscardMenuCancelDoesNotCancelRunningOperation(t *testing.T) {
-	for _, key := range []tea.KeyMsg{{Type: tea.KeyEnter}, {Type: tea.KeyEsc}, {Type: tea.KeyRunes, Runes: []rune{'n'}}} {
+	for _, key := range []tea.KeyPressMsg{{Code: tea.KeyEnter}, {Code: tea.KeyEsc}, {Code: 'n', Text: "n"}} {
 		a := New(&p4.Client{}, 0, "", false)
 		a.confirm = &confirmModal{kind: confirmKindRevert, cursor: 2, files: []string{"//workspace/selected.txt"}, localToDelete: []string{"selected.txt"}}
 		a.opRunning, a.opName, a.opID = true, "Submitting", 7
@@ -123,7 +123,7 @@ func TestDiscardMenuBusyChoicePreservesScopeThroughCompletionAndResize(t *testin
 	a.confirm = c
 	a.opRunning, a.opName, a.opID = true, "Submitting", 7
 	a.opCancel = func() {}
-	_, cmd := a.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	_, cmd := a.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if unwrapActivityResult(cmd) != nil || a.confirm != c || c.cursor != 1 {
 		t.Fatal("busy destructive choice ran or changed selection")
 	}
@@ -147,7 +147,7 @@ func TestDiscardMenuDeleteChoiceExecutesCapturedScope(t *testing.T) {
 	a := New(&p4.Client{Workspace: "workspace", Root: root}, 0, "", false)
 	a.confirm = &confirmModal{kind: confirmKindRevert, cursor: 1, files: []string{"//workspace/added.txt", "//workspace/edited.txt"}, localToDelete: []string{added}, clID: "41"}
 	a.fileList.SetChangelists([]p4.Changelist{{ID: "99", Files: []p4.OpenedFile{{ClientFile: "//workspace/other.txt"}}}})
-	_, cmd := a.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	_, cmd := a.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	msg := unwrapActivityResult(cmd)
 	if done, ok := msg.(revertDoneMsg); !ok || len(done.files) != 2 || a.confirm != nil {
 		t.Fatalf("selected delete choice did not execute: %#v", msg)
@@ -176,7 +176,7 @@ func TestDiscardMenuLegacyDoubleDDeletesAddedFile(t *testing.T) {
 	a.active = paneFileList
 	a.fileList.SetChangelists([]p4.Changelist{{ID: "default", Files: []p4.OpenedFile{{ClientFile: "//workspace/added.txt", Action: p4.ActionAdd}}}})
 	a.fileList.SetCursor(1)
-	key := tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'d'}}
+	key := tea.KeyPressMsg{Code: 'd', Text: "d"}
 	_, cmd := a.Update(key)
 	if unwrapActivityResult(cmd) != nil || a.confirm == nil || a.confirm.cursor != 0 {
 		t.Fatal("first d did not open the discard menu")
@@ -244,7 +244,7 @@ func TestDiscardMenuAnchorDoesNotDependOnDescription(t *testing.T) {
 				a.confirm = c
 				for cursor := 0; cursor < 3; cursor++ {
 					c.cursor = cursor
-					lines := strings.Split(ansi.Strip(a.View()), "\n")
+					lines := strings.Split(ansi.Strip(a.View().Content), "\n")
 					top := -1
 					for i, line := range lines {
 						if strings.Contains(line, "╭───Discard changes─") {

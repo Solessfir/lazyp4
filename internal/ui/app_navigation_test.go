@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/solessfir/lazyp4/internal/p4"
 	"github.com/solessfir/lazyp4/internal/ui/panes"
 )
@@ -42,15 +42,15 @@ func TestPaneNumbersMatchDisplayedTitles(t *testing.T) {
 				a := New(&p4.Client{}, 0, "", false)
 				a.showStreams = streams
 				a.historyMode = right == paneLog
-				a.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'5'}})
+				a.Update(tea.KeyPressMsg{Code: '5', Text: "5"})
 				if a.active != right {
 					t.Fatalf("5 focused %v, want %v", a.active, right)
 				}
-				a.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'4'}})
+				a.Update(tea.KeyPressMsg{Code: '4', Text: "4"})
 				if a.active != paneShelved {
 					t.Fatalf("4 focused %v, want Shelved", a.active)
 				}
-				a.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'3'}})
+				a.Update(tea.KeyPressMsg{Code: '3', Text: "3"})
 				want := paneShelved
 				if streams {
 					want = paneStreams
@@ -64,7 +64,7 @@ func TestPaneNumbersMatchDisplayedTitles(t *testing.T) {
 }
 
 func TestHistoryCheckoutKeysRespectBusyOperations(t *testing.T) {
-	for _, key := range []tea.KeyMsg{{Type: tea.KeyEnter}, {Type: tea.KeyRunes, Runes: []rune{' '}}} {
+	for _, key := range []tea.KeyPressMsg{{Code: tea.KeyEnter}, {Code: ' ', Text: " "}} {
 		for _, busy := range []bool{false, true} {
 			for _, open := range []bool{false, true} {
 				t.Run(fmt.Sprintf("key=%q/busy=%v/open=%v", key.String(), busy, open), func(t *testing.T) {

@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"strings"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 
 	"github.com/solessfir/lazyp4/internal/p4"
 )
@@ -123,7 +123,7 @@ func (p *ShelvedPane) SelectedCL() string {
 }
 
 func (p *ShelvedPane) Update(msg tea.Msg) tea.Cmd {
-	if key, ok := msg.(tea.KeyMsg); ok {
+	if key, ok := msg.(tea.KeyPressMsg); ok {
 		switch key.String() {
 		case "j", "down":
 			if p.cursor < len(p.rows)-1 {
@@ -202,6 +202,7 @@ func (p *ShelvedPane) View() string {
 				}
 				line = styleShelvedFile.Render("    ") +
 					styleShelvedAct.Render(fmt.Sprintf("%-7s", string(f.Action))) +
+					styledIconPrefix(iconForFile(name)) +
 					styleShelvedFile.Render(name)
 			}
 			if i == p.cursor {
@@ -219,7 +220,7 @@ func (p *ShelvedPane) View() string {
 	if p.focused {
 		border = styleFocusBorder
 	}
-	rendered := border.Width(innerW).Height(innerH).Render(strings.Join(lines, "\n"))
+	rendered := border.Width(innerW + 2).Height(innerH + 2).Render(strings.Join(lines, "\n"))
 	return injectTitle(rendered, "4", "Shelved", p.width, p.focused)
 }
 

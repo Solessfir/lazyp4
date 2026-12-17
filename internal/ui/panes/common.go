@@ -3,11 +3,12 @@ package panes
 import (
 	"strings"
 
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/bubbles/v2/viewport"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 )
 
-const (
+var (
 	inactiveBorderColor = lipgloss.Color("#44464f")
 	selectedLineBgColor = lipgloss.Color("#292a2e")
 )
@@ -152,4 +153,12 @@ func injectTitle(rendered, num, name string, paneWidth int, focused bool) string
 
 	lines[0] = top
 	return strings.Join(lines, "\n")
+}
+
+// newViewport disables horizontal scrolling because pane content is already wrapped to the pane width.
+func newViewport(opts ...viewport.Option) viewport.Model {
+	vp := viewport.New(opts...)
+	vp.KeyMap.Left.SetEnabled(false)
+	vp.KeyMap.Right.SetEnabled(false)
+	return vp
 }

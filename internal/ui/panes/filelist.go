@@ -6,8 +6,8 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 
 	"github.com/solessfir/lazyp4/internal/p4"
 )
@@ -509,9 +509,9 @@ func (p *FileListPane) Init() tea.Cmd { return nil }
 // Update handles keyboard navigation within the pane.
 func (p *FileListPane) Update(msg tea.Msg) tea.Cmd {
 	switch m := msg.(type) {
-	case tea.MouseMsg:
+	case tea.MouseWheelMsg:
 		switch m.Button {
-		case tea.MouseButtonWheelUp:
+		case tea.MouseWheelUp:
 			if p.filter != "" {
 				if p.filterCursor > 0 {
 					p.filterCursor--
@@ -519,7 +519,7 @@ func (p *FileListPane) Update(msg tea.Msg) tea.Cmd {
 			} else if p.cursor > 0 {
 				p.cursor--
 			}
-		case tea.MouseButtonWheelDown:
+		case tea.MouseWheelDown:
 			if p.filter != "" {
 				if p.filterCursor < len(p.filteredIdxs)-1 {
 					p.filterCursor++
@@ -529,14 +529,15 @@ func (p *FileListPane) Update(msg tea.Msg) tea.Cmd {
 			}
 		}
 		return nil
-	case tea.KeyMsg:
+	case tea.PasteMsg:
 		if p.filterMode {
-			if m.Type == tea.KeyRunes && m.Paste {
-				p.filter += sanitizeFilterPaste(m.Runes)
-				p.buildFilteredIdxs()
-				p.filterCursor = 0
-				return nil
-			}
+			p.filter += sanitizeFilterPaste(m.Content)
+			p.buildFilteredIdxs()
+			p.filterCursor = 0
+		}
+		return nil
+	case tea.KeyPressMsg:
+		if p.filterMode {
 			switch m.String() {
 			case "esc":
 				p.ClearFilter()
@@ -563,8 +564,8 @@ func (p *FileListPane) Update(msg tea.Msg) tea.Cmd {
 				}
 				return nil
 			default:
-				if len(m.Runes) == 1 {
-					p.filter += string(m.Runes)
+				if m.Text != "" {
+					p.filter += m.Text
 					p.buildFilteredIdxs()
 					p.filterCursor = 0
 				}
@@ -596,20 +597,20 @@ func (p *FileListPane) Update(msg tea.Msg) tea.Cmd {
 			p.advanceToCLHeader()
 		case "enter":
 			p.toggleDir()
-		case " ":
+		case "space":
 			p.toggleMark()
 		}
 	}
 	return nil
 }
 
-func sanitizeFilterPaste(runes []rune) string {
+func sanitizeFilterPaste(text string) string {
 	return strings.Map(func(r rune) rune {
 		if unicode.IsControl(r) {
 			return -1
 		}
 		return r
-	}, string(runes))
+	}, text)
 }
 
 // toggleMark marks or unmarks the file under the cursor for partial submit.
@@ -830,7 +831,7 @@ func (p *FileListPane) View() string {
 	if innerH < 1 {
 		innerH = 1
 	}
-	rendered := border.Width(innerW).Height(innerH).Render(p.renderLines(innerW, innerH))
+	rendered := border.Width(innerW + 2).Height(innerH + 2).Render(p.renderLines(innerW, innerH))
 	result := injectTitle(rendered, "2", "Pending", p.width, p.focused)
 	if n := p.markedCount(); n > 0 {
 		result = injectFooter(result, fmt.Sprintf("*%d", n), p.focused)
@@ -904,11 +905,12 @@ func (p *FileListPane) renderLines(innerW, innerH int) string {
 
 		case rowKindDir:
 			indent := strings.Repeat("  ", r.depth)
-			icon := "▶"
-			if p.expanded[r.dirKey] {
-				icon = "▼"
+			expanded := p.expanded[r.dirKey]
+			arrow := "▶ "
+			if expanded {
+				arrow = "▼ "
 			}
-			line = styleDir.Render(fmt.Sprintf("%s%s %s/", indent, icon, r.label))
+			line = styleDir.Render(indent+arrow) + styledIconPrefix(iconForDir(expanded)) + styleDir.Render(r.label+"/")
 
 		case rowKindFile:
 			indent := strings.Repeat("  ", r.depth)
@@ -931,7 +933,8 @@ func (p *FileListPane) renderLines(innerW, innerH int) string {
 			if p.marked[f.DepotFile] {
 				marker = "* "
 			}
-			raw := fmt.Sprintf("%s%s%s%s", indent, marker, actionTag, name)
+			prefix := indent + marker + actionTag
+			icon := styledIconPrefix(iconForFile(name))
 			var fileStyle lipgloss.Style
 			switch f.Action {
 			case p4.ActionEdit:
@@ -948,10 +951,9 @@ func (p *FileListPane) renderLines(innerW, innerH int) string {
 				fileStyle = styleFileOther
 			}
 			if p.marked[f.DepotFile] {
-				line = styleMarked.Render(raw)
-			} else {
-				line = fileStyle.Render(raw)
+				fileStyle = styleMarked
 			}
+			line = fileStyle.Render(prefix) + icon + fileStyle.Render(name)
 		}
 
 		if pos == activeCur {

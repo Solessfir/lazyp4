@@ -11,11 +11,12 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
-	"github.com/charmbracelet/bubbles/textinput"
-	"github.com/charmbracelet/bubbles/viewport"
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/bubbles/v2/textinput"
+	"charm.land/bubbles/v2/viewport"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/solessfir/lazyp4/internal/p4"
@@ -105,11 +106,11 @@ func newIntegrateModalStream(source, parent string) *integrateModal {
 func newIntegrateModalClassic() *integrateModal {
 	src := textinput.New()
 	src.Placeholder = "Source path, e.g. //depot/main/..."
-	src.Width = 50
+	src.SetWidth(50)
 	src.Focus()
 	dst := textinput.New()
 	dst.Placeholder = "Target path, e.g. //depot/dev/..."
-	dst.Width = 50
+	dst.SetWidth(50)
 	return &integrateModal{isClassic: true, sourceInput: src, targetInput: dst}
 }
 
@@ -122,7 +123,7 @@ func newAuthModal() *authModal {
 	ti := textinput.New()
 	ti.Placeholder = "Password..."
 	ti.EchoMode = textinput.EchoPassword
-	ti.Width = 40
+	ti.SetWidth(40)
 	ti.Focus()
 	return &authModal{input: ti}
 }
@@ -130,7 +131,7 @@ func newAuthModal() *authModal {
 func newSubmitModal(clID string, files []p4.OpenedFile) *submitModal {
 	ti := textinput.New()
 	ti.Placeholder = "Changelist description..."
-	ti.Width = 50
+	ti.SetWidth(50)
 	ti.Focus()
 	return &submitModal{input: ti, clID: clID, files: files}
 }
@@ -385,7 +386,7 @@ type App struct {
 
 // New creates the root App model.
 func New(client *p4.Client, fetchInterval time.Duration, linuxFileManager string, pendingTreeView bool) *App {
-	hv := viewport.New(54, 20)
+	hv := viewport.New(viewport.WithWidth(54), viewport.WithHeight(20))
 	filter := textinput.New()
 	filter.Prompt = "/ "
 	filter.Placeholder = "Filter descriptions (@keys)"
@@ -437,28 +438,26 @@ func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 func (a *App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
-	if key, ok := msg.(tea.KeyMsg); ok && key.Type == tea.KeyRunes && !key.Paste && len(key.Runes) > 1 {
+	if key, ok := msg.(tea.KeyPressMsg); ok && utf8.RuneCountInString(key.Text) > 1 {
 		var cmds []tea.Cmd
-		for _, r := range key.Runes {
-			single := key
-			single.Runes = []rune{r}
-			_, cmd := a.Update(single)
+		for _, r := range key.Text {
+			_, cmd := a.Update(tea.KeyPressMsg{Code: r, Text: string(r)})
 			cmds = append(cmds, cmd)
 		}
 		return a, tea.Batch(cmds...)
 	}
-	if _, mouse := msg.(tea.MouseMsg); mouse && (a.authModal != nil || a.integrateModal != nil || a.streamSwitch != nil || a.checkout != nil || a.confirm != nil || a.moveModal != nil || a.shelveModal != nil || a.modal != nil) {
+	if _, mouse := msg.(tea.MouseMsg); mouse && a.modalOpen() {
 		return a, nil
 	}
 	// Auth modal captures all key input when open.
 	if a.authModal != nil {
-		if m, ok := msg.(tea.KeyMsg); ok {
+		if m, ok := msg.(tea.KeyPressMsg); ok {
 			return a.handleAuthKey(m)
 		}
 	}
 	// Integrate modal captures all key input when open.
 	if a.integrateModal != nil {
-		if m, ok := msg.(tea.KeyMsg); ok {
+		if m, ok := msg.(tea.KeyPressMsg); ok {
 			return a.handleIntegrateKey(m)
 		}
 	}
@@ -466,15 +465,15 @@ func (a *App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	// Stream-switch modal captures key input when open; async result messages
 	// must still fall through to the main switch so they are not dropped.
 	if a.streamSwitch != nil {
-		if m, ok := msg.(tea.KeyMsg); ok {
+		if m, ok := msg.(tea.KeyPressMsg); ok {
 			return a.handleStreamSwitchKey(m)
 		}
 	}
 
-	_, keyInput := msg.(tea.KeyMsg)
+	_, keyInput := msg.(tea.KeyPressMsg)
 	// Modals consume keys; asynchronous results still reach the dispatcher.
 	if a.checkout != nil && keyInput {
-		if m, ok := msg.(tea.KeyMsg); ok {
+		if m, ok := msg.(tea.KeyPressMsg); ok {
 			co := a.checkout
 			switch m.String() {
 			case "esc", "ctrl+c", "n", "N", "h":
@@ -496,7 +495,7 @@ func (a *App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	}
 
 	if a.confirm != nil && keyInput {
-		if m, ok := msg.(tea.KeyMsg); ok {
+		if m, ok := msg.(tea.KeyPressMsg); ok {
 			if a.confirm.kind == confirmKindRevert {
 				return a.handleDiscardKey(m)
 			}
@@ -527,7 +526,7 @@ func (a *App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	if a.moveModal != nil && keyInput {
 		switch m := msg.(type) {
-		case tea.KeyMsg:
+		case tea.KeyPressMsg:
 			switch m.String() {
 			case "enter":
 				return a, a.execMoveToCL()
@@ -549,7 +548,7 @@ func (a *App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	if a.shelveModal != nil && keyInput {
 		switch m := msg.(type) {
-		case tea.KeyMsg:
+		case tea.KeyPressMsg:
 			switch m.String() {
 			case "enter":
 				return a, a.execShelveWithDesc()
@@ -571,7 +570,7 @@ func (a *App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	if a.modal != nil && keyInput {
 		switch m := msg.(type) {
-		case tea.KeyMsg:
+		case tea.KeyPressMsg:
 			switch m.String() {
 			case "enter":
 				return a, a.execSubmit()
@@ -1241,17 +1240,17 @@ func (a *App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return a, a.refresh()
 
-	case tea.MouseMsg:
+	case tea.MouseWheelMsg:
 		if a.showHelp {
 			switch m.Button {
-			case tea.MouseButtonWheelUp:
-				a.helpViewport.LineUp(3)
-			case tea.MouseButtonWheelDown:
-				a.helpViewport.LineDown(3)
+			case tea.MouseWheelUp:
+				a.helpViewport.ScrollUp(3)
+			case tea.MouseWheelDown:
+				a.helpViewport.ScrollDown(3)
 			}
 			return a, nil
 		}
-		if m.Button == tea.MouseButtonWheelUp || m.Button == tea.MouseButtonWheelDown {
+		if m.Button == tea.MouseWheelUp || m.Button == tea.MouseWheelDown {
 			if hovered := a.paneAt(m.X, m.Y); hovered != a.active {
 				a.active = hovered
 				a.updateFocus()
@@ -1279,12 +1278,26 @@ func (a *App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 			return a, cmd
 		}
-		if m.Action == tea.MouseActionPress && m.Button == tea.MouseButtonLeft {
+		return a, nil
+
+	case tea.MouseClickMsg:
+		if m.Button == tea.MouseLeft {
 			return a.handleClick(m.X, m.Y)
 		}
 		return a, nil
 
-	case tea.KeyMsg:
+	case tea.PasteMsg:
+		if !a.modalOpen() && !a.showHelp && a.activePaneInFilterMode() {
+			switch a.active {
+			case paneBrowser:
+				a.cancelBrowserNavigation()
+				return a, tea.Batch(a.browserPane.Update(m), a.cmdSelectionDetails())
+			case paneFileList:
+				return a, tea.Batch(a.fileList.Update(m), a.cmdSelectionDetails())
+			}
+		}
+
+	case tea.KeyPressMsg:
 		return a.handleKey(m)
 	}
 	var cmd tea.Cmd
@@ -1309,11 +1322,15 @@ func (a *App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return a, cmd
 }
 
-func (a *App) handleKey(m tea.KeyMsg) (tea.Model, tea.Cmd) {
+func (a *App) modalOpen() bool {
+	return a.authModal != nil || a.integrateModal != nil || a.streamSwitch != nil || a.checkout != nil || a.confirm != nil || a.moveModal != nil || a.shelveModal != nil || a.modal != nil
+}
+
+func (a *App) handleKey(m tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	// Any key exits select mode and re-enables mouse.
 	if a.selectMode {
 		a.selectMode = false
-		return a, tea.EnableMouseCellMotion
+		return a, nil
 	}
 
 	if a.showHelp {
@@ -1370,7 +1387,7 @@ func (a *App) handleKey(m tea.KeyMsg) (tea.Model, tea.Cmd) {
 			return a, nil
 		}
 		if (m.String() == "enter" || m.String() == "l") && (a.active == paneStreams || a.active == paneLog) ||
-			m.String() == " " && (a.active == paneBrowser || a.active == paneLog) {
+			m.String() == "space" && (a.active == paneBrowser || a.active == paneLog) {
 			a.status = a.opName + " in progress"
 			return a, nil
 		}
@@ -1399,7 +1416,7 @@ func (a *App) handleKey(m tea.KeyMsg) (tea.Model, tea.Cmd) {
 	switch m.String() {
 	case "v":
 		a.selectMode = true
-		return a, tea.DisableMouse
+		return a, nil
 	case "q", "ctrl+c":
 		if a.opCancel != nil {
 			a.opCancel()
@@ -1749,7 +1766,7 @@ func (a *App) handleKey(m tea.KeyMsg) (tea.Model, tea.Cmd) {
 			if files := a.filesToShelve(); len(files) > 0 {
 				ti := textinput.New()
 				ti.Placeholder = "Changelist description..."
-				ti.Width = 50
+				ti.SetWidth(50)
 				ti.Focus()
 				a.shelveModal = &shelveDescModal{input: ti, files: files, noRevert: noRevert}
 				return a, textinput.Blink
@@ -1779,7 +1796,7 @@ func (a *App) handleKey(m tea.KeyMsg) (tea.Model, tea.Cmd) {
 			}
 			ti := textinput.New()
 			ti.Placeholder = "Existing CL number, new CL name, or empty for default"
-			ti.Width = 40
+			ti.SetWidth(40)
 			ti.Focus()
 			a.moveModal = &moveCLModal{input: ti, files: files}
 			return a, textinput.Blink
@@ -1845,7 +1862,7 @@ func (a *App) handleKey(m tea.KeyMsg) (tea.Model, tea.Cmd) {
 				return a, a.cmdRevertUnchangedPath(lp)
 			}
 			return a, nil
-		case " ":
+		case "space":
 			if lp := a.browserLocalPath(); lp != "" {
 				a.status = "Reconciling..."
 				return a, a.cmdReconcile(lp)
@@ -1891,7 +1908,7 @@ func (a *App) handleKey(m tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case paneDiff:
 		cmd = a.diff.Update(m)
 	case paneLog:
-		if a.historyMode && (m.String() == " " || m.String() == "enter") {
+		if a.historyMode && (m.String() == "space" || m.String() == "enter") {
 			cl := a.log.SelectedChange()
 			if cl != "" {
 				stream := ""
@@ -1912,7 +1929,7 @@ func (a *App) handleKey(m tea.KeyMsg) (tea.Model, tea.Cmd) {
 	return a, cmd
 }
 
-func (a *App) handleFilterClear(_ tea.KeyMsg) (tea.Model, tea.Cmd) {
+func (a *App) handleFilterClear(_ tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	switch a.active {
 	case paneBrowser:
 		a.cancelBrowserNavigation()
@@ -1928,12 +1945,12 @@ func (a *App) handleFilterClear(_ tea.KeyMsg) (tea.Model, tea.Cmd) {
 	return a, a.cmdSelectionDetails()
 }
 
-func (a *App) handleStreamSwitchKey(m tea.KeyMsg) (tea.Model, tea.Cmd) {
+func (a *App) handleStreamSwitchKey(m tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	// While p4 switch is running, ignore all keys.
 	return a, nil
 }
 
-func (a *App) handleIntegrateKey(m tea.KeyMsg) (tea.Model, tea.Cmd) {
+func (a *App) handleIntegrateKey(m tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	im := a.integrateModal
 	switch m.String() {
 	case "esc":
@@ -1991,7 +2008,7 @@ func (a *App) handleIntegrateKey(m tea.KeyMsg) (tea.Model, tea.Cmd) {
 	}
 }
 
-func (a *App) handleAuthKey(m tea.KeyMsg) (tea.Model, tea.Cmd) {
+func (a *App) handleAuthKey(m tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	switch m.String() {
 	case "esc":
 		a.authModal = nil
@@ -2374,8 +2391,17 @@ func (a *App) relayout() {
 	a.refreshHelp()
 }
 
-// View renders the full TUI.
-func (a *App) View() string {
+// View renders the full TUI. Mouse reporting stays off in select mode so the terminal can select text.
+func (a *App) View() tea.View {
+	v := tea.NewView(a.render())
+	v.AltScreen = true
+	if !a.selectMode {
+		v.MouseMode = tea.MouseModeCellMotion
+	}
+	return v
+}
+
+func (a *App) render() string {
 	if a.width == 0 {
 		return "Loading..."
 	}
@@ -2710,41 +2736,43 @@ func (a *App) renderConfirmModal() string {
 func (a *App) renderHelpModal() string {
 	view := a.helpViewport
 	view.SetContent(a.helpContent())
-	view.Height = max(1, min(view.Height, len(strings.Split(a.helpContentFor(""), "\n"))))
+	view.SetHeight(max(1, min(view.Height(), len(strings.Split(a.helpContentFor(""), "\n")))))
 	filtering := a.helpFilter.Value() != ""
 	if filtering {
-		view.Height = min(view.Height, max(1, a.height-5))
+		view.SetHeight(min(view.Height(), max(1, a.height-5)))
 	}
 	body := view.View()
 	if filtering {
 		filter := a.helpFilter
 		filter.Prompt = "Filter ('@' for keybindings): "
-		if lipgloss.Width(filter.Prompt)+8 > view.Width {
+		if lipgloss.Width(filter.Prompt)+8 > view.Width() {
 			filter.Prompt = "Filter: "
 		}
-		filter.Prompt = ansi.Truncate(filter.Prompt, max(0, view.Width-8), "…")
-		filter.Width = max(1, view.Width-lipgloss.Width(filter.Prompt)-1)
-		filter.PromptStyle = lipgloss.NewStyle()
-		filter.TextStyle = lipgloss.NewStyle()
+		filter.Prompt = ansi.Truncate(filter.Prompt, max(0, view.Width()-8), "…")
+		filter.SetWidth(max(1, view.Width()-lipgloss.Width(filter.Prompt)-1))
+		styles := filter.Styles()
+		styles.Focused.Prompt = lipgloss.NewStyle()
+		styles.Focused.Text = lipgloss.NewStyle()
+		filter.SetStyles(styles)
 		position := filter.Position()
 		filter.CursorEnd()
 		filter.SetCursor(position)
-		body += "\n" + styleHotkeys.Render(strings.Repeat("─", view.Width)) + "\n" + ansi.Truncate(filter.View(), view.Width, "")
+		body += "\n" + styleHotkeys.Render(strings.Repeat("─", view.Width())) + "\n" + ansi.Truncate(filter.View(), view.Width(), "")
 	}
 	style := lipgloss.NewStyle().
 		Border(lipgloss.RoundedBorder()).
 		BorderForeground(lipgloss.Color("4"))
-	rendered := style.Width(view.Width).Height(view.Height).Render(body)
+	rendered := style.Width(view.Width() + 2).Height(view.Height() + 2).Render(body)
 	if filtering {
 		lines := strings.Split(rendered, "\n")
-		lines[len(lines)-3] = styleHotkeys.Render("├" + strings.Repeat("─", view.Width) + "┤")
+		lines[len(lines)-3] = styleHotkeys.Render("├" + strings.Repeat("─", view.Width()) + "┤")
 		rendered = strings.Join(lines, "\n")
 	}
 	totalW := lipgloss.Width(rendered)
 	title := "Keybindings"
 	if !filtering {
 		hint := "(Type to filter) "
-		if gap := view.Width - 3 - lipgloss.Width(title) - lipgloss.Width(hint); gap > 0 {
+		if gap := view.Width() - 3 - lipgloss.Width(title) - lipgloss.Width(hint); gap > 0 {
 			title += strings.Repeat("─", gap) + hint
 		}
 	}
@@ -2903,7 +2931,7 @@ func (a *App) helpRowsFor(query string) []helpRow {
 
 func (a *App) helpContentFor(query string) string {
 	rows := a.helpRowsFor(query)
-	width := max(1, a.helpViewport.Width)
+	width := max(1, a.helpViewport.Width())
 	if len(rows) == 0 {
 		return ansi.Truncate("No matching keybindings", width, "…")
 	}
