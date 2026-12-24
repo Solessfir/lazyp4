@@ -2559,12 +2559,15 @@ func (a *App) renderHotkeys() string {
 func (a *App) renderModal() string {
 	m := a.modal
 	scope := "CL " + m.clID
-	unchanged := 0
-	if len(m.files) > 0 {
-		scope = plural(len(m.files), "marked file")
-	} else {
-		unchanged = a.unchangedFileCount(m.clID)
+	files := m.files
+	if len(files) > 0 {
+		scope = plural(len(files), "marked file")
+	} else if files = a.changelistFiles(m.clID); len(files) == 1 {
+		scope += ", 1 file"
+	} else if len(files) > 1 {
+		scope += fmt.Sprintf(", all %d files", len(files))
 	}
+	unchanged := unchangedFileCount(files)
 	width := a.wideWidth(96)
 	box := func(content, title, hint string, focused bool) string {
 		border := panes.Theme().Border
@@ -2584,27 +2587,34 @@ func (a *App) renderModal() string {
 	bodyHeight := max(1, min(m.body.Height(), a.height-6))
 	description := box(textareaView(m.body, width-2, bodyHeight), "Submit description", hint, m.bodyFocused)
 	if unchanged > 0 {
-		verb := " will be reverted, not submitted"
-		description = panes.InjectFooter(description, plural(unchanged, "unchanged file")+verb, m.bodyFocused)
+		note := " have no changes and will be closed"
+		if unchanged == 1 {
+			note = " has no changes and will be closed"
+		}
+		description = panes.InjectFooter(description, plural(unchanged, "file")+note, m.bodyFocused)
 	}
 	return summary + "\n" + description
 }
 
 // unchangedFileCount counts files opened for edit without local changes, which
 // submit reverts first so they are not recorded as empty revisions.
-func (a *App) unchangedFileCount(clID string) int {
+func unchangedFileCount(files []p4.OpenedFile) int {
 	n := 0
-	for _, cl := range a.fileList.Changelists() {
-		if cl.ID != clID {
-			continue
-		}
-		for _, f := range cl.Files {
-			if f.Action == p4.ActionEdit && !f.HasChanges {
-				n++
-			}
+	for _, f := range files {
+		if f.Action == p4.ActionEdit && !f.HasChanges {
+			n++
 		}
 	}
 	return n
+}
+
+func (a *App) changelistFiles(clID string) []p4.OpenedFile {
+	for _, cl := range a.fileList.Changelists() {
+		if cl.ID == clID {
+			return cl.Files
+		}
+	}
+	return nil
 }
 
 func (a *App) renderCheckoutModal() string {

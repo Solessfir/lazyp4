@@ -35,12 +35,49 @@ func FuzzyMatch(pattern, s string) bool {
 
 // InjectTitle replaces the top border line of a rendered lipgloss box with
 // a lazygit-style titled border: ╭───[N]─Name──────────╮
+// InjectTitle titles a popup box.
 func InjectTitle(rendered, num, name string, paneWidth int, focused bool) string {
-	return injectTitle(rendered, num, name, paneWidth, focused)
+	return readableLabels(injectTitle(rendered, num, name, paneWidth, focused), 0, focused)
 }
 
+// InjectFooter puts text on the bottom border of a popup box.
 func InjectFooter(rendered, text string, focused bool) string {
-	return injectFooter(rendered, text, focused)
+	return readableLabels(injectFooter(rendered, text, focused), -1, focused)
+}
+
+// readableLabels draws the text on one border line in the normal text color.
+// Pane titles may fade into the border, but an unfocused popup box carries hints
+// and warnings that have to stay legible.
+func readableLabels(rendered string, line int, focused bool) string {
+	if focused {
+		return rendered
+	}
+	lines := strings.Split(rendered, "\n")
+	if line < 0 {
+		line = len(lines) - 1
+	}
+	border := lipgloss.NewStyle().Foreground(theme.Border)
+	isBorder := func(r rune) bool { return strings.ContainsRune("╭╮╰╯─", r) }
+	var out strings.Builder
+	rest := ansi.Strip(lines[line])
+	for rest != "" {
+		n := strings.IndexFunc(rest, func(r rune) bool { return !isBorder(r) })
+		if n < 0 {
+			n = len(rest)
+		}
+		if n > 0 {
+			out.WriteString(border.Render(rest[:n]))
+			rest = rest[n:]
+			continue
+		}
+		if n = strings.IndexFunc(rest, isBorder); n < 0 {
+			n = len(rest)
+		}
+		out.WriteString(rest[:n])
+		rest = rest[n:]
+	}
+	lines[line] = out.String()
+	return strings.Join(lines, "\n")
 }
 
 // TitleWithHint puts a hint at the right end of a title for a box of the given

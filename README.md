@@ -193,7 +193,7 @@ Type to fuzzy-search descriptions, or start with `@` to search keys. Use arrow k
 | `o` / `Enter` | Open with the default app |
 | `O` | Reveal in file manager |
 | `l` / `h` | Expand / collapse folder |
-| `c` | Submit - opens a summary and optional description (`Tab` switches field, `Ctrl+S` submits); uses marked files if any. Unchanged files in the changelist are reverted first |
+| `c` | Submit - opens a summary and optional description (`Tab` switches field, `Ctrl+S` submits); uses marked files if any. Files without changes are closed instead of submitted |
 | `s` / `S` | Shelve selected or marked files into a new CL, with revert / without revert |
 | `m` | Move file(s) to a different CL |
 | `d` | Discard selected file, marked files, or CL files; skips confirmation if a single file is unchanged; `dd` also deletes local added files |
