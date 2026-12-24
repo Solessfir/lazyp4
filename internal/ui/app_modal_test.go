@@ -272,7 +272,7 @@ func TestBusyModalFooterKeepsProgressAndInputHints(t *testing.T) {
 			t.Fatalf("busy modal footer lost %q: %q", want, footer)
 		}
 	}
-	if strings.Contains(footer, "c - cancel") || lipgloss.Width(footer) > a.width {
+	if strings.Contains(footer, "X - cancel") || lipgloss.Width(footer) > a.width {
 		t.Fatalf("busy modal footer advertises unavailable cancellation or overflows: %q", footer)
 	}
 	a.Update(tea.KeyPressMsg{Code: 'c', Text: "c"})

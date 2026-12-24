@@ -137,7 +137,7 @@ func TestActivityProgressFooterRetainsCountsAndCancellation(t *testing.T) {
 	cancelled := false
 	a.opCancel = func() { cancelled = true }
 	footer := ansi.Strip(a.renderHotkeys())
-	for _, text := range []string{"Syncing ●∙∙", "3/8 files", "█", "░", "c - cancel"} {
+	for _, text := range []string{"Syncing ●∙∙", "3/8 files", "█", "░", "X - cancel"} {
 		if !strings.Contains(footer, text) {
 			t.Fatalf("progress footer lost %q: %q", text, footer)
 		}
@@ -145,7 +145,7 @@ func TestActivityProgressFooterRetainsCountsAndCancellation(t *testing.T) {
 	if lipgloss.Width(footer) > a.width || cancelled || !a.opRunning || a.opDone != 3 || a.opTotal != 8 {
 		t.Fatal("activity rendering changed progress state or exceeded footer width")
 	}
-	a.Update(tea.KeyPressMsg{Code: 'c', Text: "c"})
+	a.Update(tea.KeyPressMsg{Code: 'X', Text: "X"})
 	if !cancelled || !a.opRunning {
 		t.Fatal("activity indicator changed cancellation behavior")
 	}

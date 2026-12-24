@@ -61,7 +61,7 @@ func TestSubmitPreparationCancellation(t *testing.T) {
 			if completed {
 				ready = cmd().(submitReadyMsg)
 			}
-			a.Update(tea.KeyPressMsg{Code: 'c', Text: "c"})
+			a.Update(tea.KeyPressMsg{Code: 'X', Text: "X"})
 			if !completed {
 				ready = cmd().(submitReadyMsg)
 				if ready.err != context.Canceled {
@@ -279,7 +279,7 @@ func TestWorkspaceSyncCanBeCancelledImmediately(t *testing.T) {
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
-	a.Update(tea.KeyPressMsg{Code: 'c', Text: "c"})
+	a.Update(tea.KeyPressMsg{Code: 'X', Text: "X"})
 	deadline := time.After(5 * time.Second)
 	for {
 		result := make(chan tea.Msg, 1)
@@ -694,7 +694,7 @@ func TestKeyBurstPreservesShortcutsAndModalInput(t *testing.T) {
 	a.fileList.SetChangelists([]p4.Changelist{{ID: "default", Files: []p4.OpenedFile{
 		{DepotFile: "//depot/A.txt", ClientFile: "//workspace/A.txt"},
 	}}})
-	a.Update(tea.KeyPressMsg{Code: tea.KeyExtended, Text: "2j sdescription"})
+	a.Update(tea.KeyPressMsg{Code: tea.KeyExtended, Text: "2j cdescription"})
 	if a.active != paneFileList || a.modal == nil || len(a.modal.files) != 1 || a.modal.files[0].DepotFile != "//depot/A.txt" {
 		t.Fatal("key burst did not focus, select, mark and open selected-file submit")
 	}
@@ -852,7 +852,7 @@ func TestOperationGuardsAllowCancellation(t *testing.T) {
 	a.opRunning, a.opName = true, "Syncing"
 	cancelled := false
 	a.opCancel = func() { cancelled = true }
-	a.handleKey(tea.KeyPressMsg{Code: 'c', Text: "c"})
+	a.handleKey(tea.KeyPressMsg{Code: 'X', Text: "X"})
 	if !cancelled {
 		t.Fatal("busy guard swallowed cancellation")
 	}

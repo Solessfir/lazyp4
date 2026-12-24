@@ -674,6 +674,12 @@ func (a *App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		cmds = append(cmds, a.cmdFetch())
 		return a, tea.Batch(cmds...)
 
+	case editorDoneMsg:
+		if m.err != nil {
+			a.status = "editor error: " + m.err.Error()
+			return a, nil
+		}
+		return a, a.refresh()
 	case refreshDoneMsg:
 		if m.request != a.refreshRequest {
 			return a, nil
@@ -1484,12 +1490,12 @@ func (a *App) handleKey(m tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 
 	if a.opRunning {
 		switch m.String() {
-		case "p", "P", "s", "e", "E", "d", "u", "D", "F", "m", "R", "a", "i", "y":
+		case "p", "P", "c", "s", "S", "E", "d", "u", "D", "F", "m", "R", "a", "i", "y":
 			a.status = a.opName + " in progress"
 			return a, nil
 		}
 		if (m.String() == "enter" || m.String() == "l") && (a.active == paneStreams || a.active == paneLog) ||
-			m.String() == "space" && (a.active == paneBrowser || a.active == paneLog) {
+			m.String() == "space" && (a.active == paneBrowser || a.active == paneStreams || a.active == paneLog) {
 			a.status = a.opName + " in progress"
 			return a, nil
 		}
@@ -1509,7 +1515,7 @@ func (a *App) handleKey(m tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	// Block server-dependent operations when offline.
 	if a.offlineMode {
 		switch m.String() {
-		case "p", "s", "e", "E", "d", "u", "D", "F", "f", "m", "R", "a":
+		case "p", "c", "s", "S", "E", "d", "u", "D", "F", "f", "m", "R", "a":
 			a.status = "Offline — p4 server unreachable"
 			return a, nil
 		}
@@ -1588,24 +1594,22 @@ func (a *App) handleKey(m tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			return a, tea.Batch(cmds...)
 		}
 		return a, nil
-	case "o":
-		var localPath string
-		switch a.active {
-		case paneBrowser:
-			if sel := a.browserPane.SelectedEntry(); sel != nil && sel.LocalPath != "" {
-				localPath = sel.LocalPath
-			}
-		case paneFileList:
-			if f := a.fileList.SelectedFile(); f != nil {
-				localPath = clientToLocal(a.client.Root, a.client.Workspace, f.ClientFile)
-			}
-		}
+	case "e":
+		return a, a.cmdEditInEditor()
+	case "o", "O":
+		localPath := a.selectedLocalPath()
 		if localPath == "" {
 			a.status = "No local file selected"
 			return a, nil
 		}
-		if err := revealInExplorer(localPath, a.linuxFileManager); err != nil {
-			a.status = "reveal error: " + err.Error()
+		if m.String() == "O" {
+			if err := revealInExplorer(localPath, a.linuxFileManager); err != nil {
+				a.status = "reveal error: " + err.Error()
+			}
+			return a, nil
+		}
+		if err := openWithDefault(localPath); err != nil {
+			a.status = "open error: " + err.Error()
 		}
 		return a, nil
 	case "u":
@@ -1747,7 +1751,7 @@ func (a *App) handleKey(m tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		}
 		a.status = "Force syncing " + path + "..."
 		return a, a.cmdForceSync(path)
-	case "s":
+	case "c":
 		if a.opRunning {
 			a.status = a.opName + " in progress"
 			return a, nil
@@ -1764,7 +1768,7 @@ func (a *App) handleKey(m tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			a.modal = newSubmitModal(clID, nil)
 		}
 		return a, textinput.Blink
-	case "c":
+	case "X":
 		if a.opRunning && a.opCancel != nil {
 			a.opCancel()
 		}
@@ -1853,9 +1857,9 @@ func (a *App) handleKey(m tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			resolvePath = dp
 		}
 		return a, a.cmdResolveList(resolvePath)
-	case "e", "E":
+	case "s", "S":
 		if a.active == paneFileList {
-			noRevert := m.String() == "E"
+			noRevert := m.String() == "S"
 			if files := a.filesToShelve(); len(files) > 0 {
 				ti := textinput.New()
 				ti.Placeholder = "Changelist description..."
@@ -1962,6 +1966,8 @@ func (a *App) handleKey(m tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			}
 			return a, nil
 		case "a":
+			return a, a.cmdReconcileFolder()
+		case "E":
 			if lp := a.browserLocalPath(); lp != "" {
 				a.status = "Checking out..."
 				return a, a.cmdEdit(lp)
@@ -1976,6 +1982,9 @@ func (a *App) handleKey(m tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			if f := a.fileList.SelectedFile(); f != nil {
 				return a, a.cmdOpenFile(f.DepotFile)
 			}
+		case "a":
+			a.fileList.ToggleMarkCL()
+			return a, nil
 		case "l":
 			a.fileList.ExpandCurrent()
 			return a, a.cmdSelectionDetails()
@@ -1988,7 +1997,7 @@ func (a *App) handleKey(m tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case paneStreams:
 		cmd = a.streamsPane.Update(m)
 		switch m.String() {
-		case "enter", "l":
+		case "enter", "l", "space":
 			stream := a.streamsPane.SelectedStream()
 			if stream != "" {
 				sw := &streamSwitchModal{stream: stream}
@@ -2409,7 +2418,7 @@ func (a *App) renderProgressBar() string {
 
 	var cancelHint string
 	if a.opCancel != nil {
-		cancelHint = styleHotkeys.Render("c - ") + styleHotkeyKey.Render("cancel")
+		cancelHint = styleHotkeys.Render("X - ") + styleHotkeyKey.Render("cancel")
 	}
 	left := " " + a.activityView() + "  " + bar + "  " + count
 	left = ansiTruncate(left, max(0, a.width-lipgloss.Width(cancelHint)-2))
@@ -2451,8 +2460,8 @@ func (a *App) renderHotkeys() string {
 		local = []binding{
 			{"Expand", "enter"},
 			{"Reconcile", "space"},
-			{"Checkout", "a"},
-			{"Browser mode", "b"},
+			{"Checkout", "E"},
+			{a.browserSwitchLabel(), "b"},
 			{"Revert unchanged", "u"},
 		}
 	case paneFileList:
@@ -2460,8 +2469,8 @@ func (a *App) renderHotkeys() string {
 			local = append(local, binding{"Mark", "space"})
 		}
 		local = append(local,
-			binding{"Submit", "s"},
-			binding{"Shelve", "e"},
+			binding{"Submit", "c"},
+			binding{"Shelve", "s"},
 			binding{"Move CL", "m"},
 			binding{"Discard", "d"},
 			binding{"Revert unchanged", "u"},
@@ -2473,7 +2482,7 @@ func (a *App) renderHotkeys() string {
 			{"Delete shelf", "d"},
 		}
 	case paneStreams:
-		local = []binding{{"Switch stream", "enter"}, {"Integrate", "i"}}
+		local = []binding{{"Switch stream", "space"}, {"Integrate", "i"}}
 	case paneResolve:
 		local = []binding{
 			{"Merge", "enter"},
@@ -2483,7 +2492,7 @@ func (a *App) renderHotkeys() string {
 			{"Close", "esc"},
 		}
 	case paneLog:
-		local = []binding{{"Checkout", "enter"}}
+		local = []binding{{"Checkout", "space"}}
 	}
 
 	// Global bindings — always shown.
@@ -2752,15 +2761,21 @@ func (a *App) helpRowsFor(query string) []helpRow {
 			{k: "enter / l", desc: "Expand directory"},
 			{k: "h", desc: "Collapse directory"},
 			{k: "space", desc: "Reconcile file or folder (edit / add / delete)"},
-			{k: "a", desc: "Checkout for edit (p4 edit, supports folders)"},
-			{k: "b", desc: "Toggle Workspace / Depot Browser"},
+			{k: "a", desc: "Reconcile the whole folder"},
+			{k: "E", desc: "Checkout for edit (p4 edit, supports folders)"},
+			{k: "b", desc: a.browserSwitchHelp()},
 			{k: "t", desc: "Toggle tree / flat view"},
 			{k: "/", desc: "Filter / search"},
 			{k: "P", desc: "Force sync selected file or folder"},
 		}
 		if sel := a.browserPane.SelectedEntry(); sel != nil {
 			if sel.LocalPath != "" {
-				local = append(local, helpRow{k: "o", desc: "Reveal in file manager"})
+				if !sel.IsDir {
+					local = append(local, helpRow{k: "e", desc: "Edit in $EDITOR"})
+				}
+				local = append(local,
+					helpRow{k: "o", desc: "Open with the default app"},
+					helpRow{k: "O", desc: "Reveal in file manager"})
 			}
 			local = append(local, helpRow{k: "u", desc: "Revert unchanged files only"})
 			if !sel.IsDir {
@@ -2775,12 +2790,14 @@ func (a *App) helpRowsFor(query string) []helpRow {
 		if a.fileListHasFiles() {
 			local = append([]helpRow{
 				{k: "space", desc: "Mark / unmark file for submit"},
-				{k: "enter", desc: "Open file"},
-				{k: "o", desc: "Reveal in file manager"},
+				{k: "a", desc: "Mark / unmark the whole changelist"},
+				{k: "e", desc: "Edit in $EDITOR"},
+				{k: "o / enter", desc: "Open with the default app"},
+				{k: "O", desc: "Reveal in file manager"},
 				{k: "l / h", desc: "Expand / collapse folder"},
-				{k: "s", desc: "Submit (opens description form)"},
-				{k: "e", desc: "Shelve (reverts after)"},
-				{k: "E", desc: "Shelve without reverting"},
+				{k: "c", desc: "Submit (opens description form)"},
+				{k: "s", desc: "Shelve (reverts after)"},
+				{k: "S", desc: "Shelve without reverting"},
 				{k: "m", desc: "Move file(s) to a different CL"},
 				{k: "d", desc: "Discard (revert)"},
 				{k: "u", desc: "Revert unchanged files only"},
@@ -2791,7 +2808,7 @@ func (a *App) helpRowsFor(query string) []helpRow {
 		}
 	case paneStreams:
 		local = []helpRow{
-			{k: "enter / l", desc: "Switch workspace to selected stream"},
+			{k: "space / enter", desc: "Switch workspace to selected stream"},
 			{k: "i", desc: "Integrate (merge/copy)"},
 		}
 	case paneShelved:
@@ -2836,7 +2853,7 @@ func (a *App) helpRowsFor(query string) []helpRow {
 		global = append([]helpRow{{k: "esc", desc: "Back to browser"}}, global...)
 	}
 	if a.opRunning && a.opCancel != nil {
-		global = append(global, helpRow{k: "c", desc: "Cancel operation (sync / submit)"})
+		global = append(global, helpRow{k: "X", desc: "Cancel operation (sync / submit)"})
 	}
 	if !a.isStreamDepot {
 		global = append([]helpRow{{k: "i", desc: "Integrate (classic depot)"}}, global...)

@@ -136,7 +136,7 @@ With `pending_position = "right"`, Pending moves to the top of the right column 
 
 ## Keybindings
 
-Press `?` inside the app for context-sensitive help.
+Press `?` inside the app for context-sensitive help. Keys follow lazygit where the actions match: `c` submits, `s` shelves, `e` edits, `o` opens, `d` discards, `p` syncs and `z` undoes.
 
 Type to fuzzy-search descriptions, or start with `@` to search keys. Use arrow keys, Page Up/Down, Home, and End to scroll. Escape clears a filter first, then closes help; Ctrl+C or Enter closes it immediately.
 
@@ -156,7 +156,7 @@ Type to fuzzy-search descriptions, or start with `@` to search keys. Use arrow k
 | `p` | Sync selected path (browser pane) or entire workspace (other panes), then safely auto-merge (`-as`) and open the conflicts pane for anything left |
 | `z` | Undo the last revert, discard or move. Reverted content is kept in a hidden shelf until undone or until lazyp4 quits |
 | `r` | Refresh |
-| `c` | Cancel current operation |
+| `X` | Cancel current operation |
 | `v` | Visual mode (disables mouse for text selection) |
 | `?` / `x` | Keybindings help and action menu - `Enter` runs the highlighted binding |
 | `q` | Quit |
@@ -167,14 +167,17 @@ Type to fuzzy-search descriptions, or start with `@` to search keys. Use arrow k
 |-----|--------|
 | `Enter` / `l` | Expand directory |
 | `h` | Collapse directory |
-| `b` | Toggle Workspace / Depot Browser |
+| `b` | Switch between Workspace files (on your disk) and Depot files (on the server, including ones you have not synced) |
 | `t` | Toggle tree / flat view |
 | `/` | Filter / search |
 | `Space` | Reconcile file or folder (edit / add / delete) |
-| `a` | Checkout for edit - works on files and folders (recursive) |
+| `a` | Reconcile the whole folder the selection is in |
+| `E` | Checkout for edit - works on files and folders (recursive) |
+| `e` | Edit in `$VISUAL` / `$EDITOR` |
 | `d` | Discard (revert) checked-out file |
 | `u` | Revert unchanged files only (skips files with local changes) |
-| `o` | Reveal in file manager |
+| `o` | Open with the default app |
+| `O` | Reveal in file manager |
 | `P` | Force sync selected file or folder |
 | `D` | Mark for delete |
 
@@ -183,11 +186,13 @@ Type to fuzzy-search descriptions, or start with `@` to search keys. Use arrow k
 | Key | Action |
 |-----|--------|
 | `Space` | Mark / unmark file for partial submit |
-| `Enter` | Open file |
-| `o` | Reveal in file manager |
+| `a` | Mark / unmark every file in the changelist |
+| `e` | Edit in `$VISUAL` / `$EDITOR` |
+| `o` / `Enter` | Open with the default app |
+| `O` | Reveal in file manager |
 | `l` / `h` | Expand / collapse folder |
-| `s` | Submit - opens a summary and optional description (`Tab` switches field, `Ctrl+S` submits); uses marked files if any. Unchanged files in the changelist are reverted first |
-| `e` / `E` | Shelve selected or marked files into a new CL, with revert / without revert |
+| `c` | Submit - opens a summary and optional description (`Tab` switches field, `Ctrl+S` submits); uses marked files if any. Unchanged files in the changelist are reverted first |
+| `s` / `S` | Shelve selected or marked files into a new CL, with revert / without revert |
 | `m` | Move file(s) to a different CL |
 | `d` | Discard selected file, marked files, or CL files; skips confirmation if a single file is unchanged; `dd` also deletes local added files |
 | `u` | Revert unchanged files only - works on selected file, marked files, or entire CL |
@@ -203,7 +208,7 @@ In discard confirmation, use `j` / `k` or arrow keys to choose, `Enter` to execu
 
 | Key | Action |
 |-----|--------|
-| `Enter` / `l` | Switch workspace to selected stream. With files open, choose to shelve them (restored on switching back) or carry them over with `r`. Untracked files are never opened for add |
+| `Space` / `Enter` / `l` | Switch workspace to selected stream. With files open, choose to shelve them (restored on switching back) or carry them over with `r`. Untracked files are never opened for add |
 | `i` | Integrate - pull from parent (`m`) or push to parent (`c`) |
 
 Pull selects a child stream and merges its parent into the current child workspace. Promotion selects the source child while using a workspace for its parent, then stages a copy from child to parent. The app checks the workspace direction before running either operation.

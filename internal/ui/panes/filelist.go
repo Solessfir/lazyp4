@@ -605,6 +605,23 @@ func (p *FileListPane) toggleMark() {
 	}
 }
 
+// ToggleMarkCL marks every file in the changelist under the cursor, or unmarks
+// them when all are marked already.
+func (p *FileListPane) ToggleMarkCL() {
+	cur := p.activeCursor()
+	if cur < 0 || cur >= len(p.rows) {
+		return
+	}
+	files := p.changelists[p.rows[cur].clIndex].Files
+	allMarked := true
+	for _, f := range files {
+		allMarked = allMarked && p.marked[f.DepotFile]
+	}
+	for _, f := range files {
+		p.marked[f.DepotFile] = !allMarked
+	}
+}
+
 // toggleMarkDir marks or unmarks all files under the given directory row.
 // If all files in the dir are already marked, it unmarks them; otherwise marks all.
 func (p *FileListPane) toggleMarkDir(r row) {
