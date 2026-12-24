@@ -694,9 +694,10 @@ func (a *App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 					yoursOpen[f.DepotFile] = true
 				}
 			}
+			a.browserPane.SetOpenedLetters(panes.ActionLetters(m.cls))
 			a.browserPane.RefreshYoursOpen(yoursOpen)
-			a.status = fmt.Sprintf("Loaded %d changelists", len(m.cls))
-			a.cmdLog.Add("p4 opened", fmt.Sprintf("%d changelists", len(m.cls)))
+			a.status = "Loaded " + plural(len(m.cls), "changelist")
+			a.cmdLog.Add("p4 opened", plural(len(m.cls), "changelist"))
 			a.relayout() // pending height changes
 			if a.active == paneFileList {
 				cmd := a.cmdSelectionDetails()
@@ -716,6 +717,7 @@ func (a *App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		} else if m.plain {
 			a.diff.SetText(m.content)
 		} else {
+			a.diff.SetLocalRoot(a.client.Root)
 			a.diff.SetContent(m.content)
 		}
 		return a, nil
@@ -759,7 +761,7 @@ func (a *App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return a, nil
 		}
 		if m.merged > 0 {
-			a.cmdLog.Add("p4 resolve -as", fmt.Sprintf("%d files", m.merged))
+			a.cmdLog.Add("p4 resolve -as", plural(m.merged, "file"))
 		}
 		if len(m.conflicts) == 0 {
 			if m.merged == 0 {
@@ -911,7 +913,7 @@ func (a *App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				a.pinnedCL = ""
 				cmds = append(cmds, a.cmdPostSyncResolve())
 			}
-			a.cmdLog.Add(p4cmd, fmt.Sprintf("%d files", fileCount))
+			a.cmdLog.Add(p4cmd, plural(fileCount, "file"))
 		}
 		if opName == "Submitting" && m.err == nil {
 			a.fileList.ClearMarks()
@@ -972,7 +974,7 @@ func (a *App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			a.cmdLog.Add("p4 shelve", fmt.Sprintf("CL %s", m.clID))
 		} else {
 			a.status = fmt.Sprintf("Shelved %d file(s)", m.count)
-			a.cmdLog.Add("p4 shelve", fmt.Sprintf("%d files", m.count))
+			a.cmdLog.Add("p4 shelve", plural(m.count, "file"))
 		}
 		a.fileList.ClearMarks()
 		return a, tea.Batch(a.refresh(), a.cmdLoadShelved())
@@ -1324,7 +1326,7 @@ func (a *App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				dest = "default CL"
 			}
 			a.status = fmt.Sprintf("Moved %d file(s) to %s", m.count, dest)
-			a.cmdLog.Add("p4 reopen -c "+m.clID, fmt.Sprintf("%d files", m.count))
+			a.cmdLog.Add("p4 reopen -c "+m.clID, plural(m.count, "file"))
 			a.fileList.ClearMarks()
 			if len(m.origins) > 0 {
 				e := undoEntry{label: "move of " + pluralFiles(m.count), origins: m.origins}
@@ -2393,7 +2395,7 @@ func (a *App) renderProgressBar() string {
 	var count string
 	if a.opTotal == 0 {
 		if a.opDone > 0 {
-			count = styleStatus.Render(fmt.Sprintf("%d files", a.opDone))
+			count = styleStatus.Render(plural(a.opDone, "file"))
 		} else {
 			count = styleStatus.Render("Calculating...")
 		}
@@ -2488,7 +2490,6 @@ func (a *App) renderHotkeys() string {
 		{"Refresh", "r"},
 		{"Undo", "z"},
 		{"Actions", "x"},
-		{"?", "help"},
 	}
 	if !a.isStreamDepot {
 		global = append([]binding{{"Integrate", "i"}}, global...)
@@ -2498,6 +2499,7 @@ func (a *App) renderHotkeys() string {
 	if len(local) < 5 {
 		shown = append(shown, global...)
 	}
+	shown = append(shown, binding{"Keybindings", "?"})
 
 	var parts []string
 	for _, b := range shown {

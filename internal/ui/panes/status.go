@@ -74,8 +74,11 @@ func (p *StatusPane) line() string {
 	}
 	var parts []string
 
-	if p.pending > 0 {
+	switch {
+	case p.pending > 0:
 		parts = append(parts, styleStatusPending.Render("↓"+fmt.Sprintf("%d", p.pending)))
+	case p.pending == 0:
+		parts = append(parts, styleStatusStream.Render("✓"))
 	}
 
 	stream := p.info.Stream

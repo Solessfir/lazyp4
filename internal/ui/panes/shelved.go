@@ -201,7 +201,7 @@ func (p *ShelvedPane) View() string {
 				}
 				fileStyle := onRow(styleShelvedFile, rowStyle)
 				line = fileStyle.Render("    ") +
-					onRow(styleShelvedAct, rowStyle).Render(fmt.Sprintf("%-7s", string(f.Action))) +
+					onRow(styleShelvedAct, rowStyle).Render(actionLetter(p4.OpenedFile{Action: f.Action})+" ") +
 					styledIconPrefix(iconForFile(name), onRow(lipgloss.NewStyle(), rowStyle)) +
 					fileStyle.Render(name)
 			}

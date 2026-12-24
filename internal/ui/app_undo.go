@@ -118,11 +118,14 @@ func (a *App) DiscardUndoSnapshots() {
 	a.undo = nil
 }
 
-func pluralFiles(n int) string {
+func pluralFiles(n int) string { return plural(n, "file") }
+
+// plural formats a count with its noun, e.g. "1 file", "3 files".
+func plural(n int, noun string) string {
 	if n == 1 {
-		return "1 file"
+		return "1 " + noun
 	}
-	return fmt.Sprintf("%d files", n)
+	return fmt.Sprintf("%d %ss", n, noun)
 }
 
 func revertUndo(shelf string, origins map[string]p4.OriginCL, n int) *undoEntry {

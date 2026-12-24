@@ -110,8 +110,8 @@ func (a *App) fullSideSlot() (int, bool) {
 }
 
 // sideHeights sizes the side panes to their content, like lazygit: unfocused
-// panes take what they need up to a share of the column, the focused pane gets
-// the rest, and spare rows go to the Browser.
+// panes take what they need up to a share of the column, the focused pane may
+// grow to fit its content, and spare rows go to the Browser.
 func (a *App) sideHeights(avail int) [len(leftPanes)]int {
 	var want, h [len(leftPanes)]int
 	const minH = 3
@@ -162,7 +162,8 @@ func (a *App) sideHeights(avail int) [len(leftPanes)]int {
 			used--
 		}
 	}
-	// Spare rows: grow panes that want more, then let the Browser take the rest.
+	// Spare rows: grow panes that want more, then let the Browser take the rest,
+	// since expanding folders is what fills it.
 	for _, i := range []int{0, 1, 4, 3} {
 		if spare := avail - used; spare > 0 && h[i] < want[i] {
 			grow := min(spare, want[i]-h[i])
@@ -171,11 +172,7 @@ func (a *App) sideHeights(avail int) [len(leftPanes)]int {
 		}
 	}
 	if spare := avail - used; spare > 0 {
-		grow := 0
-		if focused >= 0 {
-			grow = focused
-		}
-		h[grow] += spare
+		h[0] += spare
 	}
 	return h
 }

@@ -1,6 +1,7 @@
 package panes
 
 import (
+	"path/filepath"
 	"strings"
 
 	"charm.land/bubbles/v2/viewport"
@@ -15,6 +16,7 @@ type DiffPane struct {
 	focused  bool
 	title    string // what the main view is showing, e.g. "Diff · README.md"
 	plain    bool   // raw holds a file preview, shown without diff colors
+	root     string // workspace root, trimmed from local paths in file headers
 	width    int
 	height   int
 }
@@ -60,6 +62,9 @@ func (p *DiffPane) SetContent(raw string) {
 	p.viewport.GotoTop()
 }
 
+// SetLocalRoot sets the workspace root that diff headers show paths relative to.
+func (p *DiffPane) SetLocalRoot(root string) { p.root = root }
+
 // SetText shows plain text, such as a file preview, without diff colors.
 func (p *DiffPane) SetText(raw string) {
 	p.SetContent(raw)
@@ -73,7 +78,7 @@ func (p *DiffPane) rerender() {
 		p.viewport.SetYOffset(p.viewport.YOffset())
 		return
 	}
-	p.viewport.SetContent(colorize(p.raw, p.viewport.Width()))
+	p.viewport.SetContent(colorize(relativeHeaders(p.raw, p.root), p.viewport.Width()))
 	p.viewport.SetYOffset(p.viewport.YOffset())
 }
 
@@ -168,6 +173,30 @@ func expandTabs(s string) string {
 			line += strings.Repeat(" ", 8-ansi.StringWidth(line)%8) + part
 		}
 		lines[i] = line
+	}
+	return strings.Join(lines, "\n")
+}
+
+// relativeHeaders shortens local paths in "+++" headers to workspace-relative
+// ones, so deep workspace roots do not wrap every diff header.
+func relativeHeaders(raw, root string) string {
+	root = strings.TrimRight(filepath.ToSlash(root), "/")
+	if root == "" || !strings.Contains(raw, "+++ ") {
+		return raw
+	}
+	lines := strings.Split(raw, "\n")
+	for i, line := range lines {
+		rest, ok := strings.CutPrefix(line, "+++ ")
+		if !ok {
+			continue
+		}
+		path, tail, hasTail := strings.Cut(rest, "\t")
+		if rel, ok := strings.CutPrefix(filepath.ToSlash(path), root+"/"); ok {
+			lines[i] = "+++ " + rel
+			if hasTail {
+				lines[i] += "\t" + tail
+			}
+		}
 	}
 	return strings.Join(lines, "\n")
 }

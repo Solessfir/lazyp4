@@ -65,6 +65,7 @@ type browserRow struct {
 
 // BrowserPane is a lazy-loading tree browser for workspace or depot files.
 type BrowserPane struct {
+	letters       map[string]string // depot path -> action letter of your opened files
 	mode          BrowserMode
 	root          *browserNode
 	rows          []browserRow
@@ -452,6 +453,28 @@ func (p *BrowserPane) collectLoadedDirs(node *browserNode, out *[]string) {
 
 // RefreshYoursOpen walks all loaded file nodes and updates openedByMe from the given set.
 // Call this whenever the user's own open files change (e.g. after revert or p4 edit).
+// SetOpenedLetters sets the action letter (M, A, D...) shown for each of your
+// opened files, keyed by depot path, so the Browser matches Pending.
+func (p *BrowserPane) SetOpenedLetters(letters map[string]string) { p.letters = letters }
+
+// openedIndicator is the two-column marker before a file: your action letter,
+// or a dot when only someone else has it open.
+func (p *BrowserPane) openedIndicator(node *browserNode) (string, lipgloss.Style) {
+	letter := p.letters[node.depotPath]
+	if letter == "" {
+		letter = "●"
+	}
+	switch {
+	case node.openedByMe && node.openedByOthers:
+		return letter + " ", styleOpenBoth
+	case node.openedByMe:
+		return letter + " ", styleOpenMe
+	case node.openedByOthers:
+		return "● ", styleOpenOther
+	}
+	return "  ", lipgloss.NewStyle()
+}
+
 func (p *BrowserPane) RefreshYoursOpen(yours map[string]bool) {
 	p.refreshYoursNode(p.root, yours)
 }
@@ -1005,17 +1028,8 @@ func (p *BrowserPane) renderRow(row browserRow, maxW int) string {
 		}
 		return styleBrowserDir.Render(indent+arrow) + styledIconPrefix(iconForDir(row.node.expanded), lipgloss.NewStyle()) + styleBrowserDir.Render(name)
 	}
-	var indicator string
-	switch {
-	case row.node.openedByMe && row.node.openedByOthers:
-		indicator = styleOpenBoth.Render("◐") + " "
-	case row.node.openedByMe:
-		indicator = styleOpenMe.Render("●") + " "
-	case row.node.openedByOthers:
-		indicator = styleOpenOther.Render("●") + " "
-	default:
-		indicator = "  "
-	}
+	text, style := p.openedIndicator(row.node)
+	indicator := style.Render(text)
 	var fileStyle lipgloss.Style
 	switch {
 	case p.mode == BrowserModeDepot:
@@ -1041,17 +1055,7 @@ func (p *BrowserPane) renderRowPlain(row browserRow, maxW int) string {
 		}
 		return indent + arrow + iconPrefix(iconForDir(row.node.expanded)) + name
 	}
-	var indicator string
-	switch {
-	case row.node.openedByMe && row.node.openedByOthers:
-		indicator = "◐ "
-	case row.node.openedByMe:
-		indicator = "● "
-	case row.node.openedByOthers:
-		indicator = "● "
-	default:
-		indicator = "  "
-	}
+	indicator, _ := p.openedIndicator(row.node)
 	return indent + indicator + iconPrefix(iconForFile(row.node.name)) + name
 }
 

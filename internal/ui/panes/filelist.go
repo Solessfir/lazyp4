@@ -174,8 +174,14 @@ func (p *FileListPane) rebuildFlat() {
 func (p *FileListPane) rebuildTree() {
 	for ci, cl := range p.changelists {
 		p.rows = append(p.rows, row{kind: rowKindHeader, clIndex: ci})
-		root := buildFileTree(cl.Files)
-		p.flattenTree(root, ci, cl.ID, "", 0)
+		// Folders every file shares (such as the stream root) add a level without
+		// telling files apart, so the tree starts below them.
+		node, prefix := buildFileTree(cl.Files), ""
+		for len(node.children) == 1 && node.children[0].isDir {
+			node = node.children[0]
+			prefix += node.name + "/"
+		}
+		p.flattenTree(node, ci, cl.ID, prefix, 0)
 	}
 }
 
@@ -222,7 +228,13 @@ func insertTreeNode(parent *treeNode, parts []string, fileIndex int) {
 func (p *FileListPane) flattenTree(node *treeNode, clIndex int, clID, parentPath string, depth int) {
 	for _, child := range node.children {
 		if child.isDir {
-			relPath := parentPath + child.name
+			// Collapse single-folder chains into one row, as lazygit does (Source/Game).
+			name := child.name
+			for len(child.children) == 1 && child.children[0].isDir {
+				child = child.children[0]
+				name += "/" + child.name
+			}
+			relPath := parentPath + name
 			dirKey := clID + ":" + relPath
 			if _, exists := p.expanded[dirKey]; !exists {
 				p.expanded[dirKey] = true // default expanded
@@ -232,7 +244,7 @@ func (p *FileListPane) flattenTree(node *treeNode, clIndex int, clID, parentPath
 				clIndex: clIndex,
 				dirKey:  dirKey,
 				depth:   depth,
-				label:   child.name,
+				label:   name,
 			})
 			if p.expanded[dirKey] {
 				p.flattenTree(child, clIndex, clID, relPath+"/", depth+1)
@@ -795,21 +807,8 @@ func (p *FileListPane) View() string {
 	}
 	rendered := border.Width(innerW + 2).Height(innerH + 2).Render(p.renderLines(innerW, innerH))
 	result := injectTitle(rendered, "2", "Pending", p.width, p.focused)
-	files := 0
-	for _, cl := range p.changelists {
-		files += len(cl.Files)
-	}
-	var footer []string
 	if n := p.markedCount(); n > 0 {
-		footer = append(footer, fmt.Sprintf("%d marked", n))
-	}
-	if files == 1 {
-		footer = append(footer, "1 file")
-	} else if files > 1 {
-		footer = append(footer, fmt.Sprintf("%d files", files))
-	}
-	if len(footer) > 0 {
-		result = injectFooter(result, strings.Join(footer, " · "), p.focused)
+		result = injectFooter(result, fmt.Sprintf("%d marked", n), p.focused)
 	}
 	return result
 }
@@ -880,7 +879,11 @@ func (p *FileListPane) renderLines(innerW, innerH int) string {
 			if cl.Description != "" {
 				label += "  " + cl.Description
 			}
-			label += fmt.Sprintf("  (%d files)", len(cl.Files))
+			if len(cl.Files) == 1 {
+				label += "  (1 file)"
+			} else {
+				label += fmt.Sprintf("  (%d files)", len(cl.Files))
+			}
 			line = styleHeader.Render(label)
 
 		case rowKindDir:
@@ -976,6 +979,17 @@ func shortName(path string, maxLen int) string {
 
 // actionLetter is the one-letter status shown before a pending file, in the spirit
 // of git's short status. U (unresolved) wins because it needs the user's action.
+// ActionLetters maps each opened file's depot path to its action letter.
+func ActionLetters(cls []p4.Changelist) map[string]string {
+	letters := map[string]string{}
+	for _, cl := range cls {
+		for _, f := range cl.Files {
+			letters[f.DepotFile] = actionLetter(f)
+		}
+	}
+	return letters
+}
+
 func actionLetter(f p4.OpenedFile) string {
 	if f.NeedsResolve {
 		return "U"
