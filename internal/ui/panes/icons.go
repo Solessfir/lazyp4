@@ -24,8 +24,8 @@ func SetNerdFontIcons(enabled bool) {
 
 var (
 	iconDefault    = fileIcon{"\U000f0214", lipgloss.Color("#878787")} // md-file
-	iconDirClosed  = fileIcon{"\U000f024b", lipgloss.Color("#87afd7")} // md-folder
-	iconDirOpen    = fileIcon{"\U000f0770", lipgloss.Color("#87afd7")} // md-folder_open
+	iconDirClosed  = fileIcon{"\U000f024b", lipgloss.Color("#878787")} // md-folder
+	iconDirOpen    = fileIcon{"\U000f0770", lipgloss.Color("#878787")} // md-folder_open
 	iconConfig     = fileIcon{"\ue615", lipgloss.Color("#6d8086")}     // seti-config
 	iconImage      = fileIcon{"\ue60d", lipgloss.Color("#a074c4")}     // seti-image
 	iconAudio      = fileIcon{"\uf001", lipgloss.Color("#00afff")}     // fa-music

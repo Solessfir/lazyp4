@@ -81,7 +81,7 @@ nerd_font_icons   = false        # Show file and folder icons (requires a Nerd F
 pending_position  = "left"       # "left": in the side column; "right": above the main view, wide and tall for long file lists
 
 [theme]                          # Optional. Values are "#rrggbb" or an ANSI index 0-255; empty keeps the default
-accent    = ""                   # Focused borders, folders, keys (default 4)
+accent    = ""                   # Focused borders, keys (default 4)
 secondary = ""                   # Changelist and shelf headers (default 12)
 border    = ""                   # Unfocused borders (default #44464f)
 cursor_bg = ""                   # Selected row background (default #292a2e)

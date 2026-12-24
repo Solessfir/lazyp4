@@ -9,7 +9,7 @@ import (
 // Palette holds the colors every pane draws with. ANSI indexes follow the
 // terminal's own palette, so a themed terminal recolors lazyp4 too.
 type Palette struct {
-	Accent    color.Color // focused borders, folders, keys
+	Accent    color.Color // focused borders, keys
 	Secondary color.Color // changelist and shelf headers
 	Border    color.Color // unfocused borders
 	CursorBg  color.Color // selected row background
