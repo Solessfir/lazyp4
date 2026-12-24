@@ -195,7 +195,7 @@ func TestDiscardMenuTitleHasNoQuestionMark(t *testing.T) {
 	a.width, a.height = 120, 40
 	a.confirm = &confirmModal{kind: confirmKindRevert, files: []string{"//workspace/src/file.txt"}}
 	title := strings.Split(ansi.Strip(a.renderDiscardModal()), "\n")[0]
-	if !strings.HasPrefix(title, "╭───Discard changes─") || strings.Contains(title, "?") {
+	if !strings.HasPrefix(title, "╭─Discard changes─") || strings.Contains(title, "?") {
 		t.Fatalf("discard title = %q", title)
 	}
 }
@@ -247,7 +247,7 @@ func TestDiscardMenuAnchorDoesNotDependOnDescription(t *testing.T) {
 					lines := strings.Split(ansi.Strip(a.View().Content), "\n")
 					top := -1
 					for i, line := range lines {
-						if strings.Contains(line, "╭───Discard changes─") {
+						if strings.Contains(line, "╭─Discard changes─") {
 							top = i
 							break
 						}

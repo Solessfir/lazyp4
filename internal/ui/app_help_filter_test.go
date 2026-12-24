@@ -148,7 +148,7 @@ func TestHelpFilteredEndShowsLastBindingAtSmallHeight(t *testing.T) {
 func TestHelpHintAndBindingCountFollowFilteringAndScrolling(t *testing.T) {
 	a := openSearchableHelp(t, 120, 40)
 	view := ansi.Strip(a.renderHelpModal())
-	if !strings.Contains(strings.Split(view, "\n")[0], "──(Type to filter) ╮") || !strings.Contains(view, "1 of 19") {
+	if !strings.Contains(strings.Split(view, "\n")[0], "──(Type to filter)─╮") || !strings.Contains(view, "1 of 19") {
 		t.Fatalf("help lacks its filter hint or binding count: %q", view)
 	}
 	a.Update(tea.KeyPressMsg{Code: tea.KeyExtended, Text: "@enter"})

@@ -170,14 +170,12 @@ func newAuthModal() *authModal {
 
 func newSubmitModal(clID string, files []p4.OpenedFile) *submitModal {
 	ti := textinput.New()
-	ti.Placeholder = "Summary..."
 	ti.SetWidth(50)
 	ti.Focus()
 	ta := textarea.New()
-	ta.Placeholder = "Description (optional)..."
 	ta.Prompt = ""
 	ta.ShowLineNumbers = false
-	ta.SetHeight(4)
+	ta.SetHeight(8)
 	ta.Blur()
 	return &submitModal{input: ti, body: ta, clID: clID, files: files}
 }
@@ -2557,23 +2555,39 @@ func (a *App) renderHotkeys() string {
 	return footer
 }
 
+// renderModal shows the summary and description as two stacked boxes, like lazygit's commit panel.
 func (a *App) renderModal() string {
 	m := a.modal
-	var title string
+	scope := "CL " + m.clID
+	unchanged := 0
 	if len(m.files) > 0 {
-		title = fmt.Sprintf("Submit %d marked file(s)", len(m.files))
+		scope = plural(len(m.files), "marked file")
 	} else {
-		title = fmt.Sprintf("Submit CL %s", m.clID)
+		unchanged = a.unchangedFileCount(m.clID)
 	}
-	rule := styleStatus.Render(strings.Repeat("─", max(1, a.popupWidth(80)-5)))
-	body := a.modalInputView(m.input) + "\n" + rule + "\n" + a.modalTextareaView(m.body)
-	body += "\n" + styleStatus.Render("tab: switch field · enter: submit from summary · ctrl+s: submit")
-	if len(m.files) == 0 {
-		if n := a.unchangedFileCount(m.clID); n > 0 {
-			body += "\n" + styleStatus.Render(fmt.Sprintf("%d unchanged file(s) will be reverted, not submitted.", n))
+	width := a.wideWidth(96)
+	box := func(content, title, hint string, focused bool) string {
+		border := panes.Theme().Border
+		if focused {
+			border = panes.Theme().Accent
 		}
+		rendered := lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(border).Width(width).Render(content)
+		return panes.InjectTitle(rendered, "", panes.TitleWithHint(title, hint, width), width, focused)
 	}
-	return a.renderModalBox(title, body)
+	count := fmt.Sprint(len([]rune(m.input.Value())))
+	summary := box(inputView(m.input, width-3), "Submit summary · "+scope, " "+count+" ", !m.bodyFocused)
+
+	hint := "Press <tab> to toggle focus"
+	if m.bodyFocused {
+		hint = "Press <ctrl+s> to submit"
+	}
+	bodyHeight := max(1, min(m.body.Height(), a.height-6))
+	description := box(textareaView(m.body, width-2, bodyHeight), "Submit description", hint, m.bodyFocused)
+	if unchanged > 0 {
+		verb := " will be reverted, not submitted"
+		description = panes.InjectFooter(description, plural(unchanged, "unchanged file")+verb, m.bodyFocused)
+	}
+	return summary + "\n" + description
 }
 
 // unchangedFileCount counts files opened for edit without local changes, which
@@ -2731,12 +2745,10 @@ func (a *App) renderHelpModal() string {
 	totalW := lipgloss.Width(rendered)
 	title := "Keybindings"
 	if !filtering {
-		hint := "(Type to filter) "
-		if gap := view.Width() - 3 - lipgloss.Width(title) - lipgloss.Width(hint); gap > 0 {
-			title += strings.Repeat("─", gap) + hint
-		}
+		title = panes.TitleWithHint(title, "(Type to filter)", totalW)
 	}
 	rendered = panes.InjectTitle(rendered, "", title, totalW, true)
+	rendered = panes.InjectScrollbar(rendered, view.YOffset(), view.Height(), view.TotalLineCount())
 	position, total := a.helpPosition()
 	return panes.InjectFooter(rendered, fmt.Sprintf("%d of %d", position, total), true)
 }

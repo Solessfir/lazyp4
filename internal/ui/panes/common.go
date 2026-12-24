@@ -43,6 +43,37 @@ func InjectFooter(rendered, text string, focused bool) string {
 	return injectFooter(rendered, text, focused)
 }
 
+// TitleWithHint puts a hint at the right end of a title for a box of the given
+// width, or drops it when both do not fit.
+func TitleWithHint(title, hint string, width int) string {
+	gap := width - 4 - lipgloss.Width(title) - lipgloss.Width(hint)
+	if gap < 1 {
+		return title
+	}
+	return title + strings.Repeat("─", gap) + hint
+}
+
+// InjectScrollbar draws a scroll thumb over the right border when content is taller than the view.
+func InjectScrollbar(rendered string, offset, visible, total int) string {
+	lines := strings.Split(rendered, "\n")
+	track := min(visible, len(lines)-2)
+	if track < 1 || total <= visible {
+		return rendered
+	}
+	size := max(1, track*visible/total)
+	start := (track - size) * offset / (total - visible)
+	for i := range size {
+		row := 1 + start + i
+		if row >= len(lines)-1 {
+			break
+		}
+		if at := strings.LastIndex(lines[row], "│"); at >= 0 {
+			lines[row] = lines[row][:at] + "▐" + lines[row][at+len("│"):]
+		}
+	}
+	return strings.Join(lines, "\n")
+}
+
 func injectFooter(rendered, text string, focused bool) string {
 	lines := strings.Split(rendered, "\n")
 	if len(lines) == 0 {
@@ -60,7 +91,7 @@ func injectFooter(rendered, text string, focused bool) string {
 	}
 	style := lipgloss.NewStyle().Foreground(color)
 
-	label := ansi.Truncate(" "+text+" ", measuredW-2, "…")
+	label := ansi.Truncate(text+"─", measuredW-2, "…")
 	dashCount := measuredW - 2 - lipgloss.Width(label)
 	if dashCount < 0 {
 		dashCount = 0
@@ -90,9 +121,9 @@ func injectTitle(rendered, num, name string, paneWidth int, focused bool) string
 
 	var label string
 	if num == "" {
-		label = "───" + name
+		label = "─" + name
 	} else {
-		label = "───[" + num + "]─" + name
+		label = "─[" + num + "]─" + name
 	}
 	innerW := max(0, paneWidth-2)
 	label = ansi.Truncate(label, innerW, "…")

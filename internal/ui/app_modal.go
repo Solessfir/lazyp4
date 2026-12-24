@@ -14,6 +14,12 @@ func (a *App) popupWidth(maxWidth int) int {
 	return max(3, min(a.width-2, max(80, min(4*a.width/7, maxWidth))))
 }
 
+// wideWidth is for popups with a lot to show, which stay wider than popupWidth
+// on ordinary terminals.
+func (a *App) wideWidth(want int) int {
+	return max(3, min(a.width-2, want))
+}
+
 func (a *App) renderModalBox(title, body string) string {
 	width := a.popupWidth(80)
 	bodyWidth := max(1, width-4)
@@ -31,8 +37,12 @@ func (a *App) renderModalBox(title, body string) string {
 }
 
 func (a *App) modalInputView(input textinput.Model) string {
+	return inputView(input, a.popupWidth(80)-5)
+}
+
+func inputView(input textinput.Model, width int) string {
 	input.Prompt = ""
-	input.SetWidth(max(1, a.popupWidth(80)-5))
+	input.SetWidth(max(1, width))
 	styles := input.Styles()
 	styles.Focused.Text = lipgloss.NewStyle()
 	styles.Focused.Placeholder = lipgloss.NewStyle().Faint(true)
@@ -79,18 +89,22 @@ func (a *App) modalHotkeys() string {
 	case a.moveModal != nil:
 		return "Move: <enter> | Close/Cancel: <esc>"
 	case a.modal != nil:
-		return "Submit: <enter> | Close/Cancel: <esc>"
+		if a.modal.bodyFocused {
+			return "Submit: <ctrl+s> | Summary: <tab> | Close/Cancel: <esc>"
+		}
+		return "Submit: <enter> | Description: <tab> | Close/Cancel: <esc>"
 	case a.showHelp:
 		if a.helpFilter.Value() != "" {
 			return "Search: type (@keys) | Clear: <esc> | Close: <ctrl+c>"
 		}
-		return "Search: type (@keys) | Scroll: <up>/<down> | Close: <esc>"
+		return "Execute: <enter> | Close/Cancel: <esc> | Search: type (@keys)"
 	}
 	return ""
 }
 
-func (a *App) modalTextareaView(input textarea.Model) string {
-	input.SetWidth(max(1, a.popupWidth(80)-5))
+func textareaView(input textarea.Model, width, height int) string {
+	input.SetWidth(max(1, width))
+	input.SetHeight(max(1, height))
 	styles := input.Styles()
 	styles.Focused.Placeholder = lipgloss.NewStyle().Faint(true)
 	styles.Focused.CursorLine = lipgloss.NewStyle()

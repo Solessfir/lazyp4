@@ -543,6 +543,7 @@ func (p *BrowserPane) LoadChildren(parentPath string, dirs []string, files []str
 			node.children = append(node.children, &browserNode{
 				name:           name,
 				path:           f,
+				depotPath:      f,
 				isDir:          false,
 				tracked:        true,
 				openedByMe:     yoursOpen[f],

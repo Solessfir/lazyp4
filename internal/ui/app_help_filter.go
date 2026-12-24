@@ -25,7 +25,7 @@ func (a *App) helpPosition() (position, total int) {
 }
 
 func (a *App) refreshHelp() {
-	a.helpViewport.SetWidth(max(1, a.popupWidth(90)-2))
+	a.helpViewport.SetWidth(max(1, a.wideWidth(90)-2))
 	height := max(1, min(a.height-3, a.height*3/4-2))
 	rows := len(strings.Split(a.helpContentFor(""), "\n"))
 	height = min(height, rows)

@@ -128,7 +128,7 @@ func TestModalFooterHintsDescribeCurrentAction(t *testing.T) {
 		{"classic source", func(a *App) { a.integrateModal = newIntegrateModalClassic() }, "Next: <enter>", "Promote:"},
 		{"classic target", func(a *App) { a.integrateModal = newIntegrateModalClassic(); a.integrateModal.step = 1 }, "Integrate: <enter>", "Next:"},
 		{"stream integrate", func(a *App) { a.integrateModal = newIntegrateModalStream("//d/main", "//d/parent") }, "Pull: m | Promote: c", "Execute:"},
-		{"help", func(a *App) { a.showHelp = true }, "Search: type (@keys) | Scroll: <up>/<down> | Close: <esc>", "j/k"},
+		{"help", func(a *App) { a.showHelp = true }, "Execute: <enter> | Close/Cancel: <esc> | Search: type (@keys)", "j/k"},
 		{"filtered help", func(a *App) { a.showHelp = true; a.helpFilter.SetValue("query") }, "Clear: <esc> | Close: <ctrl+c>", "j/k"},
 		{"switch", func(a *App) { a.streamSwitch = &streamSwitchModal{switching: true} }, "Switching workspace", "Cancel"},
 		{"login", func(a *App) { a.authModal = newAuthModal() }, "Login: <enter>", "ctrl+enter"},
