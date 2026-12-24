@@ -1586,14 +1586,20 @@ func (c *Client) SyncDryRun() (int, error) {
 // one based on the current client spec (requires p4 2021.1+).
 // p4 switch validates that CWD is under the client root, so we must run it
 // from there; if the root doesn't exist yet we create it first.
-func (c *Client) SwitchToStream(streamPath string) error {
+// reopen carries opened files over to the new stream (-r) instead of shelving them.
+// Untracked files are never opened for add (-Red), so switching does not grow the changelist.
+func (c *Client) SwitchToStream(streamPath string, reopen bool) error {
 	dir := c.Root
 	if dir != "" {
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			dir = "" // fall back to inherited CWD
 		}
 	}
-	cmd := exec.Command("p4", append(c.globalFlags(), "switch", streamPath)...)
+	args := append(c.globalFlags(), "switch", "-Red")
+	if reopen {
+		args = append(args, "-r")
+	}
+	cmd := exec.Command("p4", append(args, streamPath)...)
 	configureP4Command(cmd)
 	if dir != "" {
 		cmd.Dir = dir

@@ -85,6 +85,8 @@ type checkoutModal struct {
 type streamSwitchModal struct {
 	stream    string // target stream path
 	switching bool   // p4 switch in flight
+	opened    int    // open files when the switch was requested
+	numbered  int    // of those, files in numbered changelists
 }
 
 // integrateModal is shown when the user presses `i` (stream or classic depot).
@@ -1140,8 +1142,8 @@ func (a *App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			a.status = m.op + " failed: " + m.err.Error()
 			a.cmdLog.Add("p4 "+m.op+" "+logPath, "error: "+m.err.Error())
 		} else {
-			if m.op == "reconcile" {
-				a.cmdLog.Add("p4 restore-readonly", fmt.Sprintf("path=%s count=%d err=%v", m.path, m.readOnlyCount, m.readOnlyErr))
+			if m.op == "reconcile" && m.readOnlyErr != nil {
+				a.cmdLog.Add("p4 restore-readonly "+logPath, "error: "+m.readOnlyErr.Error())
 			}
 			a.status = m.op + " complete: " + m.path
 			a.cmdLog.Add("p4 "+m.op+" "+logPath, "done")
@@ -1898,9 +1900,19 @@ func (a *App) handleKey(m tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		case "enter", "l":
 			stream := a.streamsPane.SelectedStream()
 			if stream != "" {
-				sw := &streamSwitchModal{stream: stream, switching: true}
+				sw := &streamSwitchModal{stream: stream}
+				for _, cl := range a.fileList.Changelists() {
+					sw.opened += len(cl.Files)
+					if cl.ID != "default" {
+						sw.numbered += len(cl.Files)
+					}
+				}
 				a.streamSwitch = sw
-				return a, tea.Batch(cmd, a.cmdSwitchToStream(stream))
+				if sw.opened == 0 {
+					sw.switching = true
+					return a, tea.Batch(cmd, a.cmdSwitchToStream(stream, false))
+				}
+				return a, cmd
 			}
 		}
 	case paneShelved:
@@ -1946,7 +1958,21 @@ func (a *App) handleFilterClear(_ tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 }
 
 func (a *App) handleStreamSwitchKey(m tea.KeyPressMsg) (tea.Model, tea.Cmd) {
-	// While p4 switch is running, ignore all keys.
+	sw := a.streamSwitch
+	if sw.switching {
+		return a, nil
+	}
+	switch m.String() {
+	case "enter", "y", "s":
+		sw.switching = true
+		return a, a.cmdSwitchToStream(sw.stream, false)
+	case "r":
+		sw.switching = true
+		return a, a.cmdSwitchToStream(sw.stream, true)
+	case "esc", "ctrl+c", "n", "q":
+		a.streamSwitch = nil
+		a.status = "Cancelled"
+	}
 	return a, nil
 }
 
@@ -2642,8 +2668,30 @@ func (a *App) renderModal() string {
 	} else {
 		title = fmt.Sprintf("Submit CL %s", m.clID)
 	}
+	body := a.modalInputView(m.input)
+	if len(m.files) == 0 {
+		if n := a.unchangedFileCount(m.clID); n > 0 {
+			body += "\n" + styleStatus.Render(fmt.Sprintf("%d unchanged file(s) will be reverted, not submitted.", n))
+		}
+	}
+	return a.renderModalBox(title, body)
+}
 
-	return a.renderModalBox(title, a.modalInputView(m.input))
+// unchangedFileCount counts files opened for edit without local changes, which
+// submit reverts first so they are not recorded as empty revisions.
+func (a *App) unchangedFileCount(clID string) int {
+	n := 0
+	for _, cl := range a.fileList.Changelists() {
+		if cl.ID != clID {
+			continue
+		}
+		for _, f := range cl.Files {
+			if f.Action == p4.ActionEdit && !f.HasChanges {
+				n++
+			}
+		}
+	}
+	return n
 }
 
 func (a *App) renderCheckoutModal() string {
@@ -2707,7 +2755,17 @@ func (a *App) renderStreamSwitchModal() string {
 	if idx := strings.LastIndex(streamName, "/"); idx >= 0 {
 		streamName = streamName[idx+1:]
 	}
-	return a.renderModalBox("Switch to "+streamName, "Switching workspace…")
+	if sw.switching {
+		return a.renderModalBox("Switch to "+streamName, "Switching workspace…")
+	}
+	body := fmt.Sprintf("%d open file(s).\n\n", sw.opened)
+	body += styleHotkeys.Render("enter") + "  Shelve them and switch (restored when you switch back)\n"
+	body += styleHotkeys.Render("r") + "      Carry them over to " + streamName + "\n"
+	body += styleHotkeys.Render("esc") + "    Cancel"
+	if sw.numbered > 0 {
+		body += "\n\n" + styleStatus.Render(fmt.Sprintf("%d file(s) in numbered changelists move to the default changelist.", sw.numbered))
+	}
+	return a.renderModalBox("Switch to "+streamName, body)
 }
 
 func (a *App) renderConfirmModal() string {
@@ -3642,7 +3700,7 @@ func (a *App) cmdSyncToCL(stream, cl string) tea.Cmd {
 
 // cmdSwitchToStream moves any numbered-CL files to the default CL (p4 switch requires it),
 // then switches. p4 switch handles default-CL files natively.
-func (a *App) cmdSwitchToStream(stream string) tea.Cmd {
+func (a *App) cmdSwitchToStream(stream string, reopen bool) tea.Cmd {
 	client := *a.client
 	a.status = "Switching to " + stream + "..."
 	var numberedFiles []p4.OpenedFile
@@ -3657,7 +3715,7 @@ func (a *App) cmdSwitchToStream(stream string) tea.Cmd {
 				return streamSwitchedMsg{stream: stream, err: err}
 			}
 		}
-		err := client.SwitchToStream(stream)
+		err := client.SwitchToStream(stream, reopen)
 		return streamSwitchedMsg{stream: stream, err: err}
 	})
 }

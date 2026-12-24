@@ -762,14 +762,14 @@ func TestPerforceIntegration(t *testing.T) {
 		input(fmt.Sprintf("Client: shelf-switch\nOwner: audit\nRoot: %s\nStream: //streams/main\n", switchRoot), "client", "-i")
 		c.Workspace, c.Root, c.Stream = "shelf-switch", switchRoot, "//streams/main"
 		run("sync")
-		if err := c.SwitchToStream("//streams/shelf-safe"); err != nil {
+		if err := c.SwitchToStream("//streams/shelf-safe", false); err != nil {
 			t.Fatal(err)
 		}
 		local := filepath.Join(switchRoot, "main.txt")
 		clientPath := "//shelf-switch/main.txt"
 		run("edit", clientPath)
 		write(local, "preserve destination stream edits\n")
-		if err := c.SwitchToStream("//streams/main"); err != nil {
+		if err := c.SwitchToStream("//streams/main", false); err != nil {
 			t.Fatal(err)
 		}
 		run("edit", clientPath)
@@ -787,7 +787,7 @@ func TestPerforceIntegration(t *testing.T) {
 		if _, err := c.Reopen("default", clientPath); err != nil {
 			t.Fatal(err)
 		}
-		if err := c.SwitchToStream("//streams/shelf-safe"); err != nil {
+		if err := c.SwitchToStream("//streams/shelf-safe", false); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := c.RevertCL(cl, []string{clientPath}); err != nil {

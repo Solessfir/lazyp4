@@ -135,7 +135,7 @@ Type to fuzzy-search descriptions, or start with `@` to search keys. Use arrow k
 | `Enter` | Open file |
 | `o` | Reveal in file manager |
 | `l` / `h` | Expand / collapse folder |
-| `s` | Submit - opens description prompt; uses marked files if any |
+| `s` | Submit - opens description prompt; uses marked files if any. Unchanged files in the changelist are reverted first |
 | `e` / `E` | Shelve selected or marked files into a new CL, with revert / without revert |
 | `m` | Move file(s) to a different CL |
 | `d` | Discard selected file, marked files, or CL files; skips confirmation if a single file is unchanged; `dd` also deletes local added files |
@@ -150,7 +150,7 @@ In discard confirmation, use `j` / `k` or arrow keys to choose, `Enter` to execu
 
 | Key | Action |
 |-----|--------|
-| `Enter` / `l` | Switch workspace to selected stream |
+| `Enter` / `l` | Switch workspace to selected stream. With files open, choose to shelve them (restored on switching back) or carry them over with `r`. Untracked files are never opened for add |
 | `i` | Integrate - pull from parent (`m`) or push to parent (`c`) |
 
 Pull selects a child stream and merges its parent into the current child workspace. Promotion selects the source child while using a workspace for its parent, then stages a copy from child to parent. The app checks the workspace direction before running either operation.
