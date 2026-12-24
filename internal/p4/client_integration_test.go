@@ -319,6 +319,94 @@ func TestPerforceIntegration(t *testing.T) {
 		}
 		run("revert", "//...")
 	})
+	t.Run("toggling a file never loses its content", func(t *testing.T) {
+		tracked, lone := filepath.Join(root, "toggle", "tracked.txt"), filepath.Join(root, "toggle", "new @1.txt")
+		write(tracked, "base\n")
+		run("add", tracked)
+		run("submit", "-d", "toggle fixture", tracked)
+		content := func(path string) string {
+			t.Helper()
+			data, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			return string(data)
+		}
+		open := func(path string, want Action) {
+			t.Helper()
+			if got, err := c.OpenForWork(path); err != nil || got != want {
+				t.Fatalf("OpenForWork(%s) = %q, %v; want %q", path, got, err, want)
+			}
+		}
+		isOpen := func(path string) bool {
+			t.Helper()
+			action, err := c.openedAction(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			return action != ""
+		}
+
+		open(tracked, ActionEdit)
+		if closed, err := c.CloseUnchanged(tracked); err != nil || !closed || isOpen(tracked) {
+			t.Fatalf("unchanged edit was not closed: %v, %v", closed, err)
+		}
+
+		open(tracked, ActionEdit)
+		write(tracked, "my longer work\n")
+		if closed, err := c.CloseUnchanged(tracked); err != nil || closed || content(tracked) != "my longer work\n" {
+			t.Fatalf("changed edit was closed or lost: %v, %v", closed, err)
+		}
+		if err := c.CloseKeepingFile(tracked); err != nil || isOpen(tracked) || content(tracked) != "my longer work\n" {
+			t.Fatalf("keeping changes failed: %v", err)
+		}
+		open(tracked, ActionEdit)
+		if content(tracked) != "my longer work\n" {
+			t.Fatal("reopening lost kept changes")
+		}
+		run("revert", tracked)
+
+		write(lone, "brand new\n")
+		open(lone, ActionAdd)
+		if err := c.CloseKeepingFile(lone); err != nil || isOpen(lone) || content(lone) != "brand new\n" {
+			t.Fatalf("closing an add lost the file: %v", err)
+		}
+		if err := os.Remove(lone); err != nil {
+			t.Fatal(err)
+		}
+
+		if err := os.Remove(tracked); err != nil {
+			t.Fatal(err)
+		}
+		open(tracked, ActionDelete)
+		if _, err := c.RevertFiles([]string{tracked}); err != nil || content(tracked) != "base\n" {
+			t.Fatalf("closing a delete did not restore the file: %v", err)
+		}
+
+		run("edit", "-t", "+l", tracked)
+		run("submit", "-d", "lock type", tracked)
+		other := *c
+		other.Workspace, other.Root = "toggle-other", filepath.Join(base, "other")
+		if err := os.MkdirAll(other.Root, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		input(fmt.Sprintf("Client: toggle-other\nOwner: audit\nRoot: %s\nView:\n\t//depot/toggle/... //toggle-other/...\n", other.Root), "client", "-i")
+		if _, err := other.run("sync"); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := other.run("edit", "//depot/toggle/tracked.txt"); err != nil {
+			t.Fatal(err)
+		}
+		if action, err := c.OpenForWork(tracked); err == nil || action != "" {
+			t.Fatalf("exclusive file held elsewhere reported as opened: %q", action)
+		} else {
+			t.Log(err)
+		}
+		if _, err := other.run("revert", "//..."); err != nil {
+			t.Fatal(err)
+		}
+	})
+
 	t.Run("selected shelving preserves unselected files", func(t *testing.T) {
 		cl, err := c.CreateChange("selected shelf")
 		if err != nil {

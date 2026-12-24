@@ -170,7 +170,7 @@ Type to fuzzy-search descriptions, or start with `@` to search keys. Use arrow k
 | `b` | Switch between Workspace files (on your disk) and Depot files (on the server, including ones you have not synced) |
 | `t` | Toggle tree / flat view |
 | `/` | Filter / search |
-| `Space` | Reconcile file or folder (edit / add / delete) |
+| `Space` | File: add it to Pending or take it out again (see below). Folder: reconcile (edit / add / delete) |
 | `a` | Reconcile the whole folder the selection is in |
 | `E` | Checkout for edit - works on files and folders (recursive) |
 | `e` | Edit in `$VISUAL` / `$EDITOR` |
@@ -180,6 +180,8 @@ Type to fuzzy-search descriptions, or start with `@` to search keys. Use arrow k
 | `O` | Reveal in file manager |
 | `P` | Force sync selected file or folder |
 | `D` | Mark for delete |
+
+`Space` works like staging in lazygit. An untouched file is checked out, and one that is changed, new or deleted on disk is reconciled. On an open file it reverts an unchanged edit, keeps the file on disk for an add, and restores a deleted file. If the file has local changes, it asks whether to keep them on disk (`p4 revert -k`) or discard them. Merged, moved and unresolved files are left alone, since closing them would lose that record - discard them with `d`.
 
 ### Pending pane
 

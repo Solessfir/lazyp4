@@ -87,6 +87,7 @@ const (
 	confirmKindRevert confirmKind = iota
 	confirmKindDeleteShelf
 	confirmKindResolve
+	confirmKindClose // open file with local changes leaving Pending
 )
 
 type confirmModal struct {
@@ -407,6 +408,7 @@ type App struct {
 	browserEpoch      uint64
 	browserNavRequest uint64
 	configPath        string // where lazyp4.toml lives, shown in the Status details
+	toggling          bool   // a Browser space toggle is in flight
 	pendingRight      bool   // Pending sits above the main view instead of in the side column
 	screenMode        int    // screenNormal, screenHalf or screenFull
 	showCmdLog        bool   // @ toggles the command log under the main view
@@ -562,6 +564,9 @@ func (a *App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m, ok := msg.(tea.KeyPressMsg); ok {
 			if a.confirm.kind == confirmKindRevert {
 				return a.handleDiscardKey(m)
+			}
+			if a.confirm.kind == confirmKindClose {
+				return a.handleCloseKey(m)
 			}
 			if a.opRunning {
 				switch m.String() {
@@ -951,6 +956,9 @@ func (a *App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return a, a.cmdRevert([]string{m.clientFile}, m.clID)
 		}
 		return a, nil
+
+	case toggleDoneMsg:
+		return a.handleToggleDone(m)
 
 	case revertDoneMsg:
 		n := len(m.files)
@@ -1960,11 +1968,7 @@ func (a *App) handleKey(m tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			}
 			return a, nil
 		case "space":
-			if lp := a.browserLocalPath(); lp != "" {
-				a.status = "Reconciling..."
-				return a, a.cmdReconcile(lp)
-			}
-			return a, nil
+			return a, a.cmdToggleFile()
 		case "a":
 			return a, a.cmdReconcileFolder()
 		case "E":
@@ -2459,7 +2463,7 @@ func (a *App) renderHotkeys() string {
 	case paneBrowser:
 		local = []binding{
 			{"Expand", "enter"},
-			{"Reconcile", "space"},
+			{a.browserToggleHint(), "space"},
 			{"Checkout", "E"},
 			{a.browserSwitchLabel(), "b"},
 			{"Revert unchanged", "u"},
@@ -2667,6 +2671,9 @@ func (a *App) renderConfirmModal() string {
 	if a.confirm.kind == confirmKindRevert {
 		return a.renderDiscardModal()
 	}
+	if a.confirm.kind == confirmKindClose {
+		return a.renderCloseModal()
+	}
 	var title, desc string
 	switch a.confirm.kind {
 	case confirmKindDeleteShelf:
@@ -2760,7 +2767,7 @@ func (a *App) helpRowsFor(query string) []helpRow {
 		local = []helpRow{
 			{k: "enter / l", desc: "Expand directory"},
 			{k: "h", desc: "Collapse directory"},
-			{k: "space", desc: "Reconcile file or folder (edit / add / delete)"},
+			{k: "space", desc: "Add file to Pending or remove it (folder: reconcile)"},
 			{k: "a", desc: "Reconcile the whole folder"},
 			{k: "E", desc: "Checkout for edit (p4 edit, supports folders)"},
 			{k: "b", desc: a.browserSwitchHelp()},
