@@ -36,6 +36,7 @@ const (
 	paneLog
 	paneResolve
 	paneCmdLog
+	paneStatus
 )
 
 // submitModal is the centered overlay for writing a submit description.
@@ -405,9 +406,10 @@ type App struct {
 	browserNavTarget  string // pending nav-to path after filter clear
 	browserEpoch      uint64
 	browserNavRequest uint64
-	pendingRight      bool // Pending sits above the main view instead of in the side column
-	screenMode        int  // screenNormal, screenHalf or screenFull
-	showCmdLog        bool // @ toggles the command log under the main view
+	configPath        string // where lazyp4.toml lives, shown in the Status details
+	pendingRight      bool   // Pending sits above the main view instead of in the side column
+	screenMode        int    // screenNormal, screenHalf or screenFull
+	showCmdLog        bool   // @ toggles the command log under the main view
 	layoutGeom        geometry
 	historyScope      string // depot path History is filtered to; empty = whole stream
 	layoutValid       bool
@@ -2304,6 +2306,7 @@ func (a *App) updateFocus() {
 	a.log.SetFocused(visible && a.active == paneLog)
 	a.resolve.SetFocused(visible && a.active == paneResolve)
 	a.cmdLog.SetFocused(visible && a.active == paneCmdLog)
+	a.statusPane.SetFocused(visible && a.active == paneStatus)
 	a.layoutValid = false
 }
 
@@ -3107,6 +3110,11 @@ func (a *App) cmdSelectionDetails() tea.Cmd {
 			a.diff.SetTitle("Shelf · CL " + cl)
 			return a.cmdDescribe(cl, true)
 		}
+	case paneStatus:
+		a.diffRequest++
+		a.diff.SetTitle("Status")
+		a.diff.SetText(formatServerInfo(a.statusPane.Info(), a.configPath))
+		return nil
 	default:
 		return nil
 	}
@@ -3158,6 +3166,42 @@ func (a *App) cmdOpenedFileDetails(f *p4.OpenedFile) tea.Cmd {
 		}
 		return diffDoneMsg{request: request, content: formatFileDetails(d), plain: true}
 	}
+}
+
+func formatServerInfo(info p4.WorkspaceInfo, configPath string) string {
+	var b strings.Builder
+	section := func(title string, rows ...[2]string) {
+		fmt.Fprintf(&b, "%s\n", title)
+		for _, r := range rows {
+			if r[1] != "" {
+				fmt.Fprintf(&b, "  %-14s %s\n", r[0], r[1])
+			}
+		}
+		b.WriteString("\n")
+	}
+	section("Server",
+		[2]string{"Address", info.ServerAddr},
+		[2]string{"Version", info.ServerVersion},
+		[2]string{"Services", info.ServerServices},
+		[2]string{"Date", info.ServerDate},
+		[2]string{"Uptime", info.ServerUptime},
+		[2]string{"License", info.ServerLicense},
+		[2]string{"Case handling", info.CaseHandling},
+		[2]string{"Security", info.Security},
+	)
+	section("Workspace",
+		[2]string{"User", info.User},
+		[2]string{"Workspace", info.Client},
+		[2]string{"Stream", info.Stream},
+		[2]string{"Root", info.Root},
+		[2]string{"Host", info.ClientHost},
+	)
+	section("lazyp4",
+		[2]string{"Keybindings", "press ?"},
+		[2]string{"Config", configPath},
+		[2]string{"Issues", "https://github.com/Solessfir/lazyp4/issues"},
+	)
+	return strings.TrimRight(b.String(), "\n")
 }
 
 func formatFileDetails(d p4.FileDetails) string {

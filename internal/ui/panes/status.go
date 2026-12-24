@@ -19,6 +19,7 @@ type StatusPane struct {
 	pending  int  // -1 = not yet fetched
 	fetching bool // fetch in progress
 	offline  bool
+	focused  bool
 	width    int
 }
 
@@ -26,9 +27,11 @@ func NewStatusPane() *StatusPane {
 	return &StatusPane{pending: -1}
 }
 
-func (p *StatusPane) SetWidth(w int)        { p.width = w }
-func (p *StatusPane) CurrentStream() string { return p.info.Stream }
-func (p *StatusPane) Pending() int          { return p.pending }
+func (p *StatusPane) SetWidth(w int)         { p.width = w }
+func (p *StatusPane) SetFocused(f bool)      { p.focused = f }
+func (p *StatusPane) Info() p4.WorkspaceInfo { return p.info }
+func (p *StatusPane) CurrentStream() string  { return p.info.Stream }
+func (p *StatusPane) Pending() int           { return p.pending }
 
 func (p *StatusPane) SetInfo(info p4.WorkspaceInfo) {
 	if p.info.Client != info.Client || p.info.Stream != info.Stream {
@@ -60,8 +63,12 @@ func (p *StatusPane) View() string {
 	if innerW < 1 {
 		innerW = 1
 	}
-	rendered := styleBlurBorder.Width(innerW + 2).Height(3).Render(ansi.Truncate(p.line(), innerW, "…"))
-	return injectTitle(rendered, "", "Status", p.width, false)
+	border := styleBlurBorder
+	if p.focused {
+		border = styleFocusBorder
+	}
+	rendered := border.Width(innerW + 2).Height(3).Render(ansi.Truncate(p.line(), innerW, "…"))
+	return injectTitle(rendered, "", "Status", p.width, p.focused)
 }
 
 func (p *StatusPane) line() string {

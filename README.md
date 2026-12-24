@@ -128,7 +128,9 @@ lazyp4 verifies the connection before requesting a password and never accepts an
 
 ## Layout
 
-Like lazygit, every list sits in the left column: Status, `[1]` Browser, `[2]` Pending, `[3]` Streams, `[4]` Shelved and `[5]` History. Each pane is sized to its content, the focused one grows to show all of its rows, and spare rows go to the Browser. The right side is the main view, which always shows the selection: a pending file's diff, a browsed file's diff or preview, or the description and diff of a History change or a shelf. Binary files, which no diff can show, get their type, size, have and head revisions, last change, lock and who else has them open. The command log sits under the main view.
+Like lazygit, every list sits in the left column: Status, `[1]` Browser, `[2]` Pending, `[3]` Streams, `[4]` Shelved and `[5]` History. Each pane is sized to its content, the focused one grows to show all of its rows, and spare rows go to the Browser. The right side is the main view, which always shows the selection: a pending file's diff, a browsed file's diff or preview, or the description and diff of a History change or a shelf. Binary files, which no diff can show, get their type, size, have and head revisions, last change, lock and who else has them open. Click Status to see server and workspace details there: address, version, uptime, license, user, root and host. The command log sits under the main view.
+
+In a wide History pane (half or full screen with `+`), each change shows its date and the full name of who submitted it.
 
 With `pending_position = "right"`, Pending moves to the top of the right column at full width and two thirds of the height, with the main view below it, for workspaces with long lists of binary assets.
 

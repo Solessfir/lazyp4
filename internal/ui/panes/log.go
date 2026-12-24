@@ -253,6 +253,16 @@ func buildLogContent(entries []p4.FilelogEntry, cursor, width int, focused bool,
 	offsets := make([]int, len(entries))
 	line := 0
 	have, _ := strconv.Atoi(currentCL)
+	// Wide panes (half or full screen) show the full author and the date, as
+	// lazygit does, since who submitted a change is often why you look at it.
+	wide := width >= 60
+	authorW, dated := 0, false
+	if wide {
+		for _, e := range entries {
+			authorW = max(authorW, min(16, ansi.StringWidth(e.Author)))
+			dated = dated || e.Date != ""
+		}
+	}
 	for i, e := range entries {
 		offsets[i] = line
 		base := lipgloss.NewStyle()
@@ -264,11 +274,24 @@ func buildLogContent(entries []p4.FilelogEntry, cursor, width int, focused bool,
 			idColor = theme.Accent
 		}
 		author := shortAuthor(e.Author)
+		if wide {
+			author = ansi.Truncate(e.Author, authorW, "…")
+			author += strings.Repeat(" ", max(0, authorW-ansi.StringWidth(author)))
+		}
 		marker := "○"
 		if e.Change == currentCL {
 			marker = "●"
 		}
-		prefix := base.Foreground(idColor).Render("CL "+e.Change) + base.Render(" ") +
+		id := "CL " + e.Change
+		if wide && dated {
+			// Dates come as "02 Jan 2006 15:04"; the day is enough in a list.
+			date := e.Date
+			if len(date) > 11 {
+				date = date[:11]
+			}
+			id = fmt.Sprintf("CL %-6s %-11s", e.Change, date)
+		}
+		prefix := base.Foreground(idColor).Render(id) + base.Render(" ") +
 			base.Foreground(authorColor(e.Author)).Render(author+" "+marker) + base.Render(" ")
 		prefixWidth := ansi.StringWidth(prefix)
 		desc := strings.TrimSpace(e.Description)

@@ -141,6 +141,13 @@ func Load() (*Config, error) {
 //	Linux  : ~/.config/lazyp4/lazyp4.toml
 //	macOS  : ~/Library/Application Support/lazyp4/lazyp4.toml
 //	Windows: <dir of lazyp4.exe>/lazyp4.toml
+//
+// Path is where lazyp4.toml is read from, whether or not it exists.
+func Path() string {
+	p, _ := configPath()
+	return p
+}
+
 func configPath() (string, error) {
 	if runtime.GOOS == "windows" {
 		exe, err := os.Executable()

@@ -30,7 +30,7 @@ func checkPaneLines(t *testing.T, view string, width, height int) []string {
 
 func TestHistoryCompactRowsAndSelectedMetadata(t *testing.T) {
 	p := NewLogPane("5", "History")
-	p.SetSize(64, 6)
+	p.SetSize(48, 6)
 	p.SetEntries([]p4.FilelogEntry{
 		{Change: "120", Author: "solessfir", Client: "desktop", Description: "Update docs"},
 		{Change: "100", Author: "Jane Doe", Client: "build", Description: "Fix build"},
@@ -38,7 +38,7 @@ func TestHistoryCompactRowsAndSelectedMetadata(t *testing.T) {
 	p.SetCurrentCL("100")
 	p.SetFocused(true)
 	view := p.View()
-	lines := checkPaneLines(t, view, 64, 6)
+	lines := checkPaneLines(t, view, 48, 6)
 	if !strings.Contains(lines[1], "CL 120 so ○ Update docs") || !strings.Contains(lines[2], "CL 100 JD ● Fix build") {
 		t.Fatalf("history lost its compact ID, author, node, or description: %q", lines[1:3])
 	}
@@ -51,7 +51,7 @@ func TestHistoryCompactRowsAndSelectedMetadata(t *testing.T) {
 		t.Fatalf("newer-than-have ID lost its blue foreground: %q", firstRow)
 	}
 	p.SetCursorByLine(1)
-	lines = checkPaneLines(t, p.View(), 64, 6)
+	lines = checkPaneLines(t, p.View(), 48, 6)
 	if p.SelectedChange() != "100" || !strings.Contains(lines[5], "2 of 2") {
 		t.Fatalf("click selection or footer did not follow the entry: change=%q, footer=%q", p.SelectedChange(), lines[5])
 	}
@@ -207,5 +207,18 @@ func TestStatusIdentityRemainsVisibleWhileFetching(t *testing.T) {
 		if !strings.Contains(lines[1], "desktop") || !strings.Contains(lines[1], "main") || strings.Contains(lines[1], "↓12") {
 			t.Fatalf("fetch replaced identity or retained stale behind count: %q", lines[1])
 		}
+	}
+}
+
+func TestHistoryWideRowsShowFullAuthorAndDate(t *testing.T) {
+	p := NewLogPane("5", "History")
+	p.SetSize(90, 5)
+	p.SetEntries([]p4.FilelogEntry{
+		{Change: "120", Author: "solessfir", Date: "24 Dec 2026 17:43", Description: "Update docs"},
+		{Change: "100", Author: "Jane Doe", Date: "02 Jan 2026 09:00", Description: "Fix build"},
+	})
+	lines := checkPaneLines(t, p.View(), 90, 5)
+	if !strings.Contains(lines[1], "24 Dec 2026 solessfir ○ Update docs") || !strings.Contains(lines[2], "02 Jan 2026 Jane Doe  ○ Fix build") {
+		t.Fatalf("wide history lacks full author or date: %q", lines[1:3])
 	}
 }

@@ -63,6 +63,9 @@ func (a *App) mainPane() activePane {
 
 // SetPendingRight moves Pending from the side column to the top of the right
 // column, where long lists of binary files get the full width.
+// SetConfigPath records where lazyp4.toml lives, for the Status details.
+func (a *App) SetConfigPath(path string) { a.configPath = path }
+
 func (a *App) SetPendingRight(right bool) {
 	a.pendingRight = right
 	a.layoutValid = false
@@ -307,6 +310,9 @@ func (a *App) renderBody() string {
 func (a *App) paneAt(x, y int) activePane {
 	a.relayout()
 	g := a.layoutGeom
+	if g.status.contains(x, y) {
+		return paneStatus
+	}
 	for i, p := range leftPanes {
 		if g.side[i].contains(x, y) {
 			return p
@@ -353,6 +359,7 @@ func (a *App) handleClick(x, y int) (tea.Model, tea.Cmd) {
 		if contentY >= 0 {
 			a.log.SetCursorByLine(contentY)
 		}
+	case paneStatus:
 	default:
 		return a, nil
 	}

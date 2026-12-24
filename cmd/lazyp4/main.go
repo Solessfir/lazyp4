@@ -56,6 +56,7 @@ func main() {
 	ui.BuildStyles()
 	app := ui.New(client, fetchInterval, cfg.Linux.FileManager, cfg.UI.PendingTreeView)
 	app.SetPendingRight(cfg.UI.PendingPosition == "right")
+	app.SetConfigPath(config.Path())
 	prog := tea.NewProgram(app)
 	_, err = prog.Run()
 	app.DiscardUndoSnapshots()

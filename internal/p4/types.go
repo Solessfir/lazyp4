@@ -38,7 +38,7 @@ type FilelogEntry struct {
 	Rev         int
 	Change      string
 	Action      Action
-	Date        string // formatted as "2006-01-02 15:04"
+	Date        string // formatted as "02 Jan 2006 15:04"
 	Author      string
 	Client      string // workspace name
 	Description string
@@ -79,4 +79,14 @@ type WorkspaceInfo struct {
 	Stream     string // client stream path (e.g. //depot/main), empty if not stream client
 	ServerAddr string
 	Root       string // local root path of the workspace
+
+	// Server details shown when the Status pane is selected.
+	ClientHost     string
+	ServerVersion  string
+	ServerDate     string
+	ServerUptime   string
+	ServerServices string
+	ServerLicense  string
+	CaseHandling   string
+	Security       string
 }

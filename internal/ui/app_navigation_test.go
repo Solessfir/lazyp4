@@ -2,6 +2,7 @@ package ui
 
 import (
 	"fmt"
+	"strings"
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
@@ -105,5 +106,16 @@ func TestPendingRightSitsAboveMainView(t *testing.T) {
 	}
 	if browser, _ := g.sideRect(paneBrowser); browser.x != 0 {
 		t.Fatal("browser left the side column")
+	}
+}
+
+func TestStatusClickShowsServerInfo(t *testing.T) {
+	a := New(&p4.Client{}, 0, "", false)
+	a.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
+	a.statusPane.SetInfo(p4.WorkspaceInfo{Client: "ws", ServerAddr: "ssl:perforce:1666", ServerVersion: "P4D/2026.2"})
+	a.View()
+	a.handleClick(1, 1)
+	if a.active != paneStatus || !strings.Contains(a.diff.View(), "ssl:perforce:1666") || !strings.Contains(a.diff.View(), "P4D/2026.2") {
+		t.Fatal("clicking Status did not show server info in the main view")
 	}
 }

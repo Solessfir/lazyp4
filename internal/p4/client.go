@@ -835,6 +835,15 @@ func (c *Client) Info() (WorkspaceInfo, error) {
 		Stream:     r["clientStream"],
 		ServerAddr: r["serverAddress"],
 		Root:       r["clientRoot"],
+
+		ClientHost:     r["clientHost"],
+		ServerVersion:  r["serverVersion"],
+		ServerDate:     r["serverDate"],
+		ServerUptime:   r["serverUptime"],
+		ServerServices: r["serverServices"],
+		ServerLicense:  r["serverLicense"],
+		CaseHandling:   r["caseHandling"],
+		Security:       r["security"],
 	}, nil
 }
 
