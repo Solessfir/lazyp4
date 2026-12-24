@@ -61,6 +61,9 @@ func (a *App) mainPane() activePane {
 	return paneDiff
 }
 
+// SetHistoryByWorkspace names changes in History by workspace instead of user.
+func (a *App) SetHistoryByWorkspace(on bool) { a.log.SetByWorkspace(on) }
+
 // SetConfigPath records where lazyp4.toml lives, for the Status details.
 func (a *App) SetConfigPath(path string) { a.configPath = path }
 

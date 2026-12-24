@@ -169,7 +169,7 @@ func (p *StreamsPane) renderNode(node *streamNode, prefix string, isLast bool, d
 	var connector string
 	if depth > 0 {
 		if isLast {
-			connector = "└── "
+			connector = "╰── "
 		} else {
 			connector = "├── "
 		}

@@ -58,6 +58,7 @@ func main() {
 	ui.BuildStyles()
 	app := ui.New(client, fetchInterval, cfg.Linux.FileManager, cfg.UI.PendingTreeView)
 	app.SetPendingRight(cfg.UI.PendingPosition == "right")
+	app.SetHistoryByWorkspace(cfg.UI.HistoryAuthor == "workspace")
 	app.SetConfigPath(config.Path())
 	prog := tea.NewProgram(app)
 	// Closing the terminal window sends SIGHUP, which would kill the process before undo shelves are deleted.

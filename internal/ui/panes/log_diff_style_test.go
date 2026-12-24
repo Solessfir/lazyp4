@@ -92,7 +92,7 @@ func TestHistoryWrappingPreservesDescriptionAndEntryMapping(t *testing.T) {
 		}, s)
 	}
 	for _, width := range []int{8, 16, 32} {
-		content, offsets := buildLogContent(entries[:1], 0, width, true, "")
+		content, offsets := buildLogContent(entries[:1], 0, width, true, "", false)
 		lines := strings.Split(ansi.Strip(content), "\n")
 		if len(offsets) != 1 || offsets[0] != 0 {
 			t.Fatalf("wrapped entry offsets = %v", offsets)

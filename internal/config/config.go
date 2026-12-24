@@ -89,6 +89,7 @@ type UIConfig struct {
 	FetchInterval   string `toml:"fetch_interval"`    // e.g. "10m", "30s". Empty = disabled.
 	PendingTreeView bool   `toml:"pending_tree_view"` // Start pending pane in tree view (default: true).
 	NerdFontIcons   bool   `toml:"nerd_font_icons"`   // Show file and folder icons; needs a Nerd Fonts v3 font.
+	HistoryAuthor   string `toml:"history_author"`    // "user" (default) or "workspace", for teams that share one account.
 	PendingPosition string `toml:"pending_position"`  // "left" (side column, default) or "right" (above the main view).
 }
 
@@ -97,7 +98,7 @@ func Load() (*Config, error) {
 	cfg := &Config{
 		P4:   P4Config{EnvOverTOML: true},
 		Auth: AuthConfig{StorePassword: false},
-		UI:   UIConfig{FetchInterval: "10m", PendingTreeView: true, PendingPosition: "left"},
+		UI:   UIConfig{FetchInterval: "10m", PendingTreeView: true, PendingPosition: "left", HistoryAuthor: "user"},
 	}
 
 	// Read TOML first so its preferences control native fallbacks.
@@ -122,6 +123,9 @@ func Load() (*Config, error) {
 	}
 	if err := cfg.Theme.Validate(); err != nil {
 		return nil, err
+	}
+	if h := cfg.UI.HistoryAuthor; h != "user" && h != "workspace" {
+		return nil, fmt.Errorf("ui.history_author: %q must be \"user\" or \"workspace\"", h)
 	}
 	if p := cfg.UI.PendingPosition; p != "left" && p != "right" {
 		return nil, fmt.Errorf("ui.pending_position: %q must be \"left\" or \"right\"", p)

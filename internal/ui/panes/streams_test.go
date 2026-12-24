@@ -49,10 +49,10 @@ func TestStreamsRowsAlignMarkersAndPreserveHierarchy(t *testing.T) {
 	want := []string{
 		"  main mainline",
 		"* ├── feature development",
-		"  │   └── task",
-		"  └── release",
+		"  │   ╰── task",
+		"  ╰── release",
 		"  other mainline",
-		"  └── other-dev development",
+		"  ╰── other-dev development",
 	}
 	for i, row := range want {
 		if got := streamBodyRow(lines[i+1]); got != row {
@@ -89,7 +89,7 @@ func TestStreamsTruncateUnicodeNamesWithoutWrapping(t *testing.T) {
 		if strings.Contains(strings.Join(lines, "\n"), longName) {
 			t.Fatal("long stream name was not truncated")
 		}
-		if !strings.HasPrefix(streamBodyRow(lines[1]), "* 日本語") || !strings.HasPrefix(streamBodyRow(lines[2]), "  └── 日本語") {
+		if !strings.HasPrefix(streamBodyRow(lines[1]), "* 日本語") || !strings.HasPrefix(streamBodyRow(lines[2]), "  ╰── 日本語") {
 			t.Fatalf("truncation lost the marker, hierarchy, or Unicode name: %q", lines[1:3])
 		}
 		if p.SelectedStream() != "//depot/main" {

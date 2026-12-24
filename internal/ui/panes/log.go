@@ -30,6 +30,7 @@ type LogPane struct {
 	titleNum     string // section number shown in header, e.g. "5"
 	titleName    string // section name shown in header, e.g. "History"
 	currentCL    string // CL the workspace is currently synced to
+	byWorkspace  bool   // name changes by workspace instead of user
 }
 
 var (
@@ -40,6 +41,12 @@ var (
 func NewLogPane(num, name string) *LogPane {
 	vp := newViewport(viewport.WithWidth(80), viewport.WithHeight(20))
 	return &LogPane{viewport: vp, titleNum: num, titleName: name}
+}
+
+// SetByWorkspace names changes by the workspace they came from, for teams that share one account.
+func (p *LogPane) SetByWorkspace(on bool) {
+	p.byWorkspace = on
+	p.rerender()
 }
 
 // SetSize updates dimensions.
@@ -139,7 +146,7 @@ func (p *LogPane) SetEntries(entries []p4.FilelogEntry) {
 	if w <= 0 {
 		w = p.viewport.Width()
 	}
-	content, offsets := buildLogContent(entries, p.cursor, w, p.focused, p.currentCL)
+	content, offsets := buildLogContent(entries, p.cursor, w, p.focused, p.currentCL, p.byWorkspace)
 	p.entryOffsets = offsets
 	p.viewport.SetContent(content)
 	p.scrollToCursor()
@@ -225,7 +232,7 @@ func (p *LogPane) rerender() {
 	if w <= 0 {
 		w = p.viewport.Width()
 	}
-	content, offsets := buildLogContent(p.entries, p.cursor, w, p.focused, p.currentCL)
+	content, offsets := buildLogContent(p.entries, p.cursor, w, p.focused, p.currentCL, p.byWorkspace)
 	p.entryOffsets = offsets
 	p.viewport.SetContent(content)
 }
@@ -244,7 +251,7 @@ func (p *LogPane) scrollToCursor() {
 
 // buildLogContent renders all entries and returns the content string plus
 // a slice of viewport line offsets (one per entry) for cursor scrolling.
-func buildLogContent(entries []p4.FilelogEntry, cursor, width int, focused bool, currentCL string) (string, []int) {
+func buildLogContent(entries []p4.FilelogEntry, cursor, width int, focused bool, currentCL string, byWorkspace bool) (string, []int) {
 	if len(entries) == 0 {
 		return styleLogMeta.Render("No history"), nil
 	}
@@ -256,14 +263,18 @@ func buildLogContent(entries []p4.FilelogEntry, cursor, width int, focused bool,
 	// Wide panes (half or full screen) show the full author and the date, as
 	// lazygit does, since who submitted a change is often why you look at it.
 	wide := width >= 60
-	authorW, dated := 0, false
-	if wide {
-		for _, e := range entries {
-			authorW = max(authorW, min(16, ansi.StringWidth(e.Author)))
-			dated = dated || e.Date != ""
-		}
+	maxAuthorW := 16
+	if byWorkspace {
+		maxAuthorW = 24
+	}
+	authorW, changeW, dated := 0, 0, false
+	for _, e := range entries {
+		authorW = max(authorW, min(maxAuthorW, ansi.StringWidth(changeAuthor(e, byWorkspace))))
+		changeW = max(changeW, len(e.Change))
+		dated = dated || e.Date != ""
 	}
 	for i, e := range entries {
+		name := changeAuthor(e, byWorkspace)
 		offsets[i] = line
 		base := lipgloss.NewStyle()
 		if i == cursor {
@@ -273,26 +284,30 @@ func buildLogContent(entries []p4.FilelogEntry, cursor, width int, focused bool,
 		if change, err := strconv.Atoi(e.Change); have > 0 && err == nil && change > have {
 			idColor = theme.Accent
 		}
-		author := shortAuthor(e.Author)
+		author := shortAuthor(name)
+		if byWorkspace {
+			// Workspaces are often named like team_anna, where the first letters alone say little.
+			author = shortAuthor(strings.NewReplacer("_", " ", "-", " ", ".", " ").Replace(name))
+		}
 		if wide {
-			author = ansi.Truncate(e.Author, authorW, "…")
+			author = ansi.Truncate(name, authorW, "…")
 			author += strings.Repeat(" ", max(0, authorW-ansi.StringWidth(author)))
 		}
 		marker := "○"
 		if e.Change == currentCL {
 			marker = "●"
 		}
-		id := "CL " + e.Change
+		id := fmt.Sprintf("CL %-*s", changeW, e.Change)
 		if wide && dated {
 			// Dates come as "02 Jan 2006 15:04"; the day is enough in a list.
 			date := e.Date
 			if len(date) > 11 {
 				date = date[:11]
 			}
-			id = fmt.Sprintf("CL %-6s %-11s", e.Change, date)
+			id += fmt.Sprintf(" %-11s", date)
 		}
 		prefix := base.Foreground(idColor).Render(id) + base.Render(" ") +
-			base.Foreground(authorColor(e.Author)).Render(author+" "+marker) + base.Render(" ")
+			base.Foreground(authorColor(name)).Render(author+" "+marker) + base.Render(" ")
 		prefixWidth := ansi.StringWidth(prefix)
 		desc := strings.TrimSpace(e.Description)
 		if prefixWidth >= width {
@@ -320,6 +335,14 @@ func buildLogContent(entries []p4.FilelogEntry, cursor, width int, focused bool,
 		}
 	}
 	return sb.String(), offsets
+}
+
+// changeAuthor is the name shown for a change.
+func changeAuthor(e p4.FilelogEntry, byWorkspace bool) string {
+	if byWorkspace && e.Client != "" {
+		return e.Client
+	}
+	return e.Author
 }
 
 func shortAuthor(author string) string {
