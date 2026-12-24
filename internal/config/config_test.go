@@ -73,6 +73,9 @@ func TestThemeFileOverridesConfigTheme(t *testing.T) {
 	if runtime.GOOS != "linux" {
 		t.Skip("config directory comes from XDG_CONFIG_HOME on Linux only")
 	}
+	if _, err := exec.LookPath("p4"); err != nil {
+		t.Skip("loading the config requires p4 in PATH")
+	}
 	dir := t.TempDir()
 	t.Setenv("XDG_CONFIG_HOME", dir)
 	if err := os.MkdirAll(filepath.Join(dir, "lazyp4"), 0o755); err != nil {
