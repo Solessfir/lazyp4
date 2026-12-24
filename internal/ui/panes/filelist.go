@@ -892,6 +892,11 @@ func (p *FileListPane) renderLines(innerW, innerH int) string {
 		i := displayIdxs[pos]
 		r := p.rows[i]
 		var line string
+		var rowStyle *lipgloss.Style
+		if pos == activeCur {
+			cs := cursorStyle(p.focused)
+			rowStyle = &cs
+		}
 
 		switch r.kind {
 		case rowKindHeader:
@@ -910,7 +915,8 @@ func (p *FileListPane) renderLines(innerW, innerH int) string {
 			if expanded {
 				arrow = "▼ "
 			}
-			line = styleDir.Render(indent+arrow) + styledIconPrefix(iconForDir(expanded)) + styleDir.Render(r.label+"/")
+			dirStyle := onRow(styleDir, rowStyle)
+			line = dirStyle.Render(indent+arrow) + styledIconPrefix(iconForDir(expanded), onRow(lipgloss.NewStyle(), rowStyle)) + dirStyle.Render(r.label+"/")
 
 		case rowKindFile:
 			indent := strings.Repeat("  ", r.depth)
@@ -934,7 +940,6 @@ func (p *FileListPane) renderLines(innerW, innerH int) string {
 				marker = "* "
 			}
 			prefix := indent + marker + actionTag
-			icon := styledIconPrefix(iconForFile(name))
 			var fileStyle lipgloss.Style
 			switch f.Action {
 			case p4.ActionEdit:
@@ -953,6 +958,8 @@ func (p *FileListPane) renderLines(innerW, innerH int) string {
 			if p.marked[f.DepotFile] {
 				fileStyle = styleMarked
 			}
+			fileStyle = onRow(fileStyle, rowStyle)
+			icon := styledIconPrefix(iconForFile(name), onRow(lipgloss.NewStyle(), rowStyle))
 			line = fileStyle.Render(prefix) + icon + fileStyle.Render(name)
 		}
 

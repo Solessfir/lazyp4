@@ -183,6 +183,11 @@ func (p *ShelvedPane) View() string {
 			r := p.rows[i]
 			cl := p.cls[r.clIdx]
 			var line string
+			var rowStyle *lipgloss.Style
+			if i == p.cursor {
+				cs := cursorStyle(p.focused)
+				rowStyle = &cs
+			}
 			switch r.kind {
 			case shelvedRowCL:
 				arrow := "▼"
@@ -200,10 +205,11 @@ func (p *ShelvedPane) View() string {
 				if idx := strings.LastIndex(name, "/"); idx >= 0 {
 					name = name[idx+1:]
 				}
-				line = styleShelvedFile.Render("    ") +
-					styleShelvedAct.Render(fmt.Sprintf("%-7s", string(f.Action))) +
-					styledIconPrefix(iconForFile(name)) +
-					styleShelvedFile.Render(name)
+				fileStyle := onRow(styleShelvedFile, rowStyle)
+				line = fileStyle.Render("    ") +
+					onRow(styleShelvedAct, rowStyle).Render(fmt.Sprintf("%-7s", string(f.Action))) +
+					styledIconPrefix(iconForFile(name), onRow(lipgloss.NewStyle(), rowStyle)) +
+					fileStyle.Render(name)
 			}
 			if i == p.cursor {
 				line = cursorStyle(p.focused).Width(innerW).Render(line)

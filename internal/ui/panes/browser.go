@@ -1014,7 +1014,7 @@ func (p *BrowserPane) renderRow(row browserRow, maxW int) string {
 		if row.node.expanded {
 			arrow = "▼ "
 		}
-		return styleBrowserDir.Render(indent+arrow) + styledIconPrefix(iconForDir(row.node.expanded)) + styleBrowserDir.Render(name)
+		return styleBrowserDir.Render(indent+arrow) + styledIconPrefix(iconForDir(row.node.expanded), lipgloss.NewStyle()) + styleBrowserDir.Render(name)
 	}
 	var indicator string
 	switch {
@@ -1036,7 +1036,7 @@ func (p *BrowserPane) renderRow(row browserRow, maxW int) string {
 	default:
 		fileStyle = styleBrowserWsFile
 	}
-	return indent + indicator + styledIconPrefix(iconForFile(row.node.name)) + fileStyle.Render(name)
+	return indent + indicator + styledIconPrefix(iconForFile(row.node.name), lipgloss.NewStyle()) + fileStyle.Render(name)
 }
 
 // renderRowPlain renders a row as plain text with no ANSI color codes, for use as

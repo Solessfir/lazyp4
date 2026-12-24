@@ -176,12 +176,21 @@ func iconPrefix(icon fileIcon) string {
 	return icon.glyph + " "
 }
 
-// styledIconPrefix is iconPrefix with the icon's own color applied.
-func styledIconPrefix(icon fileIcon) string {
+// styledIconPrefix is iconPrefix with the icon's own color applied on top of base,
+// so a row's cursor background carries across the icon.
+func styledIconPrefix(icon fileIcon, base lipgloss.Style) string {
 	if !showIcons {
 		return ""
 	}
-	return lipgloss.NewStyle().Foreground(icon.color).Render(icon.glyph) + " "
+	return base.Foreground(icon.color).Render(icon.glyph) + base.Render(" ")
+}
+
+// onRow returns s with the row style's unset properties (the cursor background) merged in.
+func onRow(s lipgloss.Style, row *lipgloss.Style) lipgloss.Style {
+	if row == nil {
+		return s
+	}
+	return s.Inherit(*row)
 }
 
 // iconPrefixWidth is the number of columns iconPrefix occupies.
