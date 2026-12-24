@@ -78,6 +78,7 @@ store_password = false           # Opt in to password reads/writes in the system
 fetch_interval    = "10m"        # Background refresh interval (empty = disabled)
 pending_tree_view = true         # Start pending pane in tree view (false = flat list)
 nerd_font_icons   = false        # Show file and folder icons (requires a Nerd Fonts v3 font)
+pending_position  = "left"       # "left": in the side column; "right": above the main view, wide and tall for long file lists
 
 [theme]                          # Optional. Values are "#rrggbb" or an ANSI index 0-255; empty keeps the default
 accent    = ""                   # Focused borders, folders, keys (default 4)
@@ -127,7 +128,9 @@ lazyp4 verifies the connection before requesting a password and never accepts an
 
 ## Layout
 
-Like lazygit, every list sits in the left column: Status, `[1]` Browser, `[2]` Pending, `[3]` Streams, `[4]` Shelved and `[5]` History. Each pane is sized to its content, the focused one grows to show all of its rows, and spare rows go to the Browser. The right side is the main view, which always shows the selection: a pending file's diff, a browsed file's diff or preview, or the description and diff of a History change or a shelf. The command log sits under it.
+Like lazygit, every list sits in the left column: Status, `[1]` Browser, `[2]` Pending, `[3]` Streams, `[4]` Shelved and `[5]` History. Each pane is sized to its content, the focused one grows to show all of its rows, and spare rows go to the Browser. The right side is the main view, which always shows the selection: a pending file's diff, a browsed file's diff or preview, or the description and diff of a History change or a shelf. Binary files, which no diff can show, get their type, size, have and head revisions, last change, lock and who else has them open. The command log sits under the main view.
+
+With `pending_position = "right"`, Pending moves to the top of the right column at full width and two thirds of the height, with the main view below it, for workspaces with long lists of binary assets.
 
 ## Keybindings
 

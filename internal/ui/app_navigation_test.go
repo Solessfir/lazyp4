@@ -6,6 +6,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/solessfir/lazyp4/internal/p4"
+	"github.com/solessfir/lazyp4/internal/ui/panes"
 )
 
 func TestStreamClickUsesScrolledRow(t *testing.T) {
@@ -83,5 +84,26 @@ func TestHistoryCheckoutKeysRespectBusyOperations(t *testing.T) {
 				})
 			}
 		}
+	}
+}
+
+func TestPendingRightSitsAboveMainView(t *testing.T) {
+	a := New(&p4.Client{}, 0, "", false)
+	a.SetPendingRight(true)
+	a.fileList.SetChangelists([]p4.Changelist{{ID: "default", Files: []p4.OpenedFile{
+		{DepotFile: "//depot/A.uasset", ClientFile: "//workspace/A.uasset", Type: "binary+l"},
+	}}})
+	a.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
+	a.View()
+	g := a.layoutGeom
+	pending, _ := g.sideRect(paneFileList)
+	if pending.x != g.main.x || pending.y != 0 || g.main.y != pending.h || pending.w != g.main.w {
+		t.Fatalf("pending is not above the main view: pending=%+v main=%+v", pending, g.main)
+	}
+	if a.paneAt(g.main.x+1, 1) != paneFileList || a.paneAt(1, panes.StatusHeight+1) != paneBrowser {
+		t.Fatal("clicks do not land on the right-side pending pane")
+	}
+	if browser, _ := g.sideRect(paneBrowser); browser.x != 0 {
+		t.Fatal("browser left the side column")
 	}
 }

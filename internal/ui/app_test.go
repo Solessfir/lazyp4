@@ -881,3 +881,11 @@ func TestHistoryScopeFollowsSelectionWithG(t *testing.T) {
 		t.Fatal("second g did not return History to the whole stream")
 	}
 }
+
+func TestFormatBytes(t *testing.T) {
+	for n, want := range map[int64]string{0: "0 B", 1023: "1023 B", 1024: "1.0 KiB", 120000: "117.2 KiB", 3 << 30: "3.0 GiB"} {
+		if got := formatBytes(n); got != want {
+			t.Errorf("formatBytes(%d) = %q, want %q", n, got, want)
+		}
+	}
+}

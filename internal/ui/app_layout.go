@@ -61,6 +61,16 @@ func (a *App) mainPane() activePane {
 	return paneDiff
 }
 
+// SetPendingRight moves Pending from the side column to the top of the right
+// column, where long lists of binary files get the full width.
+func (a *App) SetPendingRight(right bool) {
+	a.pendingRight = right
+	a.layoutValid = false
+}
+
+// pendingSlot is Pending's index in leftPanes.
+const pendingSlot = 1
+
 func (a *App) geometry() geometry {
 	var g geometry
 	width, contentH := a.width, max(1, a.height-1)
@@ -80,19 +90,33 @@ func (a *App) geometry() geometry {
 	leftW := width / 3
 	if a.screenMode == screenHalf && isSidePane(a.active) {
 		leftW = width / 2
+		if a.pendingRight && a.active == paneFileList {
+			leftW = width / 4
+		}
 	}
 	rightW := width - leftW
 	logH := 0
 	if a.showCmdLog {
 		logH = min(panes.CmdLogHeight, contentH/2)
 	}
-	g.main = rect{leftW, 0, rightW, contentH - logH}
+	mainY := 0
+	if a.pendingRight {
+		// Pending is the main work surface in Perforce, with long lists of binary
+		// files a diff cannot show, so it leads with two thirds of the column.
+		pendH := max(3, (contentH-logH)*2/3)
+		g.side[pendingSlot] = rect{leftW, 0, rightW, pendH}
+		mainY = pendH
+	}
+	g.main = rect{leftW, mainY, rightW, contentH - logH - mainY}
 	g.cmdLog = rect{leftW, contentH - logH, rightW, logH}
 
 	g.status = rect{0, 0, leftW, panes.StatusHeight}
 	heights := a.sideHeights(contentH - panes.StatusHeight)
 	y := panes.StatusHeight
 	for i, h := range heights {
+		if a.pendingRight && i == pendingSlot {
+			continue
+		}
 		g.side[i] = rect{0, y, leftW, h}
 		y += h
 	}
@@ -120,7 +144,9 @@ func (a *App) sideHeights(avail int) [len(leftPanes)]int {
 		case paneBrowser:
 			want[i] = a.browserPane.ContentRows() + 2
 		case paneFileList:
-			want[i] = a.fileList.ContentRows() + 2
+			if !a.pendingRight {
+				want[i] = a.fileList.ContentRows() + 2
+			}
 		case paneStreams:
 			if a.showStreams {
 				want[i] = min(a.streamsPane.ContentRows()+2, 10)
@@ -249,12 +275,17 @@ func (a *App) renderBody() string {
 	if g.status.h > 0 {
 		left = append(left, a.statusPane.View())
 	}
+	var right []string
 	for i, p := range leftPanes {
-		if g.side[i].h > 0 {
+		if g.side[i].h == 0 {
+			continue
+		}
+		if g.side[i].x > 0 {
+			right = append(right, clip(view(p), g.side[i].h))
+		} else {
 			left = append(left, clip(view(p), g.side[i].h))
 		}
 	}
-	var right []string
 	if g.main.h > 0 {
 		right = append(right, clip(view(a.mainPane()), g.main.h))
 	}

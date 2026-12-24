@@ -405,6 +405,7 @@ type App struct {
 	browserNavTarget  string // pending nav-to path after filter clear
 	browserEpoch      uint64
 	browserNavRequest uint64
+	pendingRight      bool // Pending sits above the main view instead of in the side column
 	screenMode        int  // screenNormal, screenHalf or screenFull
 	showCmdLog        bool // @ toggles the command log under the main view
 	layoutGeom        geometry
@@ -2505,11 +2506,16 @@ func (a *App) renderHotkeys() string {
 	for _, b := range shown {
 		parts = append(parts, styleHotkeys.Render(b.desc+": ")+styleHotkeyKey.Render(b.key))
 	}
-	hotkeys := " " + strings.Join(parts, styleHotkeys.Render(" | "))
-
-	hotkeysW := lipgloss.Width(hotkeys)
 	statusText := styleStatus.Render(a.status + " ")
 	statusW := lipgloss.Width(statusText)
+	// Drop bindings from the middle until the status fits, keeping the help hint last.
+	hotkeys := " " + strings.Join(parts, styleHotkeys.Render(" | "))
+	for len(parts) > 1 && lipgloss.Width(hotkeys)+statusW+1 > a.width {
+		parts = append(parts[:len(parts)-2], parts[len(parts)-1])
+		hotkeys = " " + strings.Join(parts, styleHotkeys.Render(" | "))
+	}
+
+	hotkeysW := lipgloss.Width(hotkeys)
 	if activity := a.activityView(); activity != "" {
 		hotkeys = " " + activity
 		for _, part := range parts {
@@ -3079,15 +3085,13 @@ func (a *App) cmdSelectionDetails() tea.Cmd {
 	switch a.active {
 	case paneFileList:
 		if f := a.fileList.SelectedFile(); f != nil {
-			a.diff.SetTitle("Diff · " + pathBase(f.DepotFile))
-			return a.cmdDiff(f.ClientFile)
+			return a.cmdOpenedFileDetails(f)
 		}
 	case paneBrowser:
 		if sel := a.browserPane.SelectedEntry(); sel != nil && !sel.IsDir {
 			a.diff.SetTitle(pathBase(sel.DepotPath))
 			if f := a.openedFile(sel.DepotPath); f != nil {
-				a.diff.SetTitle("Diff · " + pathBase(sel.DepotPath))
-				return a.cmdDiff(f.ClientFile)
+				return a.cmdOpenedFileDetails(f)
 			}
 			if sel.LocalPath != "" {
 				return a.cmdPreview(sel.LocalPath)
@@ -3133,6 +3137,90 @@ func (a *App) cmdDescribe(clID string, shelved bool) tea.Cmd {
 		out, err := client.DescribeDiff(clID, shelved)
 		return diffDoneMsg{request: request, content: out, err: err}
 	})
+}
+
+// cmdOpenedFileDetails shows an opened file's diff, or for binaries, which no
+// diff can show, its revisions, size and who else has it open.
+func (a *App) cmdOpenedFileDetails(f *p4.OpenedFile) tea.Cmd {
+	if !p4.IsBinaryType(f.Type) || f.Action == p4.ActionAdd {
+		a.diff.SetTitle("Diff · " + pathBase(f.DepotFile))
+		return a.cmdDiff(f.ClientFile)
+	}
+	a.diff.SetTitle("File · " + pathBase(f.DepotFile))
+	a.diffRequest++
+	request := a.diffRequest
+	a.diff.SetContent("")
+	client, depotFile := a.client, f.DepotFile
+	return func() tea.Msg {
+		d, err := client.FileDetails(depotFile)
+		if err != nil {
+			return diffDoneMsg{request: request, content: "error: " + err.Error(), plain: true}
+		}
+		return diffDoneMsg{request: request, content: formatFileDetails(d), plain: true}
+	}
+}
+
+func formatFileDetails(d p4.FileDetails) string {
+	var b strings.Builder
+	row := func(label, value string) {
+		if value != "" {
+			fmt.Fprintf(&b, "%-10s %s\n", label, value)
+		}
+	}
+	row("Path", d.Path)
+	row("Type", d.Type)
+	if d.Size >= 0 {
+		row("Size", formatBytes(d.Size))
+	}
+	if d.HeadRev != "" {
+		have := d.HaveRev
+		if have == "" {
+			have = "none"
+		}
+		row("Revision", fmt.Sprintf("have #%s, head #%s", have, d.HeadRev))
+	}
+	if d.HeadChange != "" {
+		last := "CL " + d.HeadChange + " " + d.HeadAction
+		if d.ChangeUser != "" {
+			last += " by " + d.ChangeUser
+		}
+		row("Last", last)
+		if d.ChangeDesc != "" {
+			first, _, _ := strings.Cut(d.ChangeDesc, "\n")
+			row("", first)
+		}
+	}
+	switch {
+	case d.OurLock:
+		row("Lock", "locked by you")
+	case d.OtherLock:
+		row("Lock", "locked by another workspace")
+	}
+	if len(d.OtherOpen) == 0 {
+		row("Open by", "nobody else")
+	}
+	for i, who := range d.OtherOpen {
+		label := ""
+		if i == 0 {
+			label = "Open by"
+		}
+		fmt.Fprintf(&b, "%-10s %s\n", label, who)
+	}
+	return b.String()
+}
+
+func formatBytes(n int64) string {
+	const unit = 1024
+	if n < unit {
+		return fmt.Sprintf("%d B", n)
+	}
+	value, suffix := float64(n), "KMGTP"
+	i := -1
+	for value >= unit && i < len(suffix)-1 {
+		value /= unit
+		i++
+	}
+	return fmt.Sprintf("%.1f %ciB", value, suffix[i])
 }
 
 func (a *App) cmdPreview(localPath string) tea.Cmd {
