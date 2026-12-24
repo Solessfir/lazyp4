@@ -16,6 +16,7 @@ const StatusHeight = 3
 var (
 	styleStatusPending = lipgloss.NewStyle().Foreground(lipgloss.Color("3"))
 	styleStatusArrow   = lipgloss.NewStyle()
+	styleStatusOpened  = lipgloss.NewStyle().Foreground(lipgloss.Color("4"))
 	styleStatusName    = lipgloss.NewStyle()
 	styleStatusStream  = lipgloss.NewStyle().Foreground(lipgloss.Color("2"))
 	styleStatusOffline = lipgloss.NewStyle().Foreground(lipgloss.Color("1")).Bold(true)
@@ -25,6 +26,7 @@ var (
 type StatusPane struct {
 	info     p4.WorkspaceInfo
 	pending  int  // -1 = not yet fetched
+	opened   int  // files open in this workspace
 	fetching bool // fetch in progress
 	offline  bool
 	width    int
@@ -44,6 +46,8 @@ func (p *StatusPane) SetInfo(info p4.WorkspaceInfo) {
 	}
 	p.info = info
 }
+
+func (p *StatusPane) SetOpened(n int) { p.opened = n }
 
 func (p *StatusPane) SetPending(n int) {
 	p.pending = n
@@ -84,6 +88,9 @@ func (p *StatusPane) line() string {
 
 	if p.pending > 0 {
 		parts = append(parts, styleStatusPending.Render("↓"+fmt.Sprintf("%d", p.pending)))
+	}
+	if p.opened > 0 {
+		parts = append(parts, styleStatusOpened.Render("●"+fmt.Sprintf("%d", p.opened)))
 	}
 
 	stream := p.info.Stream

@@ -50,11 +50,20 @@ func (a *App) handleHelpKey(key tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		a.updateFocus()
 		a.helpFilter.Blur()
 		return a, nil
-	case "ctrl+c", "enter":
+	case "ctrl+c":
 		a.showHelp = false
 		a.updateFocus()
 		a.helpFilter.Blur()
 		return a, nil
+	case "enter":
+		run, ok := a.highlightedHelpKey()
+		a.showHelp = false
+		a.updateFocus()
+		a.helpFilter.Blur()
+		if !ok {
+			return a, nil
+		}
+		return a.handleKey(run)
 	case "?":
 		if a.helpFilter.Value() == "" {
 			a.showHelp = false
@@ -89,4 +98,40 @@ func (a *App) handleHelpKey(key tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		a.helpViewport.GotoTop()
 	}
 	return a, cmd
+}
+
+// highlightedHelpKey returns the key press for the highlighted binding, so the
+// help window doubles as an action menu. Ranges and help's own keys are not runnable.
+func (a *App) highlightedHelpKey() (tea.KeyPressMsg, bool) {
+	position, _ := a.helpPosition()
+	binding := 0
+	for _, row := range a.helpRowsFor(a.helpFilter.Value()) {
+		if row.section {
+			continue
+		}
+		binding++
+		if binding == position {
+			return helpRowKey(row.k)
+		}
+	}
+	return tea.KeyPressMsg{}, false
+}
+
+func helpRowKey(keys string) (tea.KeyPressMsg, bool) {
+	key, _, _ := strings.Cut(keys, " / ")
+	switch key {
+	case "space":
+		return tea.KeyPressMsg{Code: tea.KeySpace, Text: " "}, true
+	case "enter":
+		return tea.KeyPressMsg{Code: tea.KeyEnter}, false
+	case "tab":
+		return tea.KeyPressMsg{Code: tea.KeyTab}, true
+	case "esc", "?", "x":
+		return tea.KeyPressMsg{}, false
+	}
+	runes := []rune(key)
+	if len(runes) != 1 {
+		return tea.KeyPressMsg{}, false
+	}
+	return tea.KeyPressMsg{Code: runes[0], Text: key}, true
 }

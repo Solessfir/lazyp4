@@ -3,6 +3,7 @@ package ui
 import (
 	"strings"
 
+	"charm.land/bubbles/v2/textarea"
 	"charm.land/bubbles/v2/textinput"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
@@ -86,4 +87,14 @@ func (a *App) modalHotkeys() string {
 		return "Search: type (@keys) | Scroll: <up>/<down> | Close: <esc>"
 	}
 	return ""
+}
+
+func (a *App) modalTextareaView(input textarea.Model) string {
+	input.SetWidth(max(1, a.popupWidth(80)-5))
+	styles := input.Styles()
+	styles.Focused.Placeholder = lipgloss.NewStyle().Faint(true)
+	styles.Focused.CursorLine = lipgloss.NewStyle()
+	styles.Blurred.Placeholder = styles.Focused.Placeholder
+	input.SetStyles(styles)
+	return input.View()
 }

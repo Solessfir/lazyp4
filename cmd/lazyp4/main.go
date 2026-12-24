@@ -52,7 +52,9 @@ func main() {
 	panes.SetNerdFontIcons(cfg.UI.NerdFontIcons)
 	app := ui.New(client, fetchInterval, cfg.Linux.FileManager, cfg.UI.PendingTreeView)
 	prog := tea.NewProgram(app)
-	if _, err := prog.Run(); err != nil {
+	_, err = prog.Run()
+	app.DiscardUndoSnapshots()
+	if err != nil {
 		fmt.Fprintf(os.Stderr, "tui error: %v\n", err)
 		os.Exit(1)
 	}

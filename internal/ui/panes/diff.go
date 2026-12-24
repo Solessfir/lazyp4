@@ -108,6 +108,12 @@ func colorize(raw string, maxWidth int) string {
 	var sb strings.Builder
 	for i, line := range lines {
 		line = strings.TrimSuffix(line, "\r")
+		// File headers carry a tab-separated timestamp that only adds wrapping noise.
+		if strings.HasPrefix(line, "+++ ") || strings.HasPrefix(line, "--- ") {
+			if tab := strings.IndexByte(line, '\t'); tab >= 0 {
+				line = line[:tab]
+			}
+		}
 		// Expand tabs before wrapping so indentation has a stable cell width.
 		if strings.ContainsRune(line, '\t') {
 			parts := strings.Split(line, "\t")

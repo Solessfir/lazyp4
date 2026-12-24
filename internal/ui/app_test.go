@@ -596,6 +596,7 @@ func TestWheelSelectionLoadsCurrentDetails(t *testing.T) {
 		{DepotFile: "//depot/B.txt", ClientFile: "//workspace/B.txt"},
 	}}})
 	a.fileList.SetCursor(1)
+	a.historyPinned = true
 	a.cmdFilelog("//depot/A.txt")
 	request := a.logRequest
 	_, cmd := a.Update(tea.MouseWheelMsg{X: 60, Y: 2, Button: tea.MouseWheelDown})
@@ -836,7 +837,7 @@ func TestDiscardAddedFileDeletesDecodedLocalPath(t *testing.T) {
 		t.Fatalf("unrelated literal encoded path was deleted: %v", err)
 	}
 	commands, err := os.ReadFile(log)
-	if err != nil || !strings.Contains(string(commands), "revert "+clientFile) {
+	if err != nil || !strings.Contains(string(commands), "revert "+clientFile) && !strings.Contains(string(commands), "revert -c 12 "+clientFile) {
 		t.Fatalf("revert lost encoded Perforce path: %s, %v", commands, err)
 	}
 }
@@ -904,5 +905,26 @@ func TestOperationGuardsAllowCancellation(t *testing.T) {
 		if _, cmd := a.handleKey(tea.KeyPressMsg{Code: tea.KeyEnter}); cmd != nil {
 			t.Fatal("operation allowed stream switching or checkout")
 		}
+	}
+}
+
+func TestPendingFileSelectionShowsDiffUnlessHistoryPinned(t *testing.T) {
+	a := New(&p4.Client{}, 0, "", false)
+	a.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
+	a.active = paneFileList
+	a.fileList.SetChangelists([]p4.Changelist{{ID: "default", Files: []p4.OpenedFile{
+		{DepotFile: "//depot/A.txt", ClientFile: "//workspace/A.txt"},
+		{DepotFile: "//depot/B.txt", ClientFile: "//workspace/B.txt"},
+	}}})
+	a.fileList.SetCursor(1)
+	a.historyMode = true
+	a.cmdSelectionDetails()
+	if a.historyMode {
+		t.Fatal("selecting a pending file did not switch to diff")
+	}
+	a.Update(tea.KeyPressMsg{Code: 'g', Text: "g"})
+	a.Update(tea.KeyPressMsg{Code: 'j', Text: "j"})
+	if !a.historyMode {
+		t.Fatal("history chosen with g was replaced by diff")
 	}
 }

@@ -101,13 +101,14 @@ Type to fuzzy-search descriptions, or start with `@` to search keys. Use arrow k
 | `Tab` | Cycle pane focus |
 | `1` - `5` | Jump to pane by number |
 | `Esc` | Back to browser pane |
-| `g` | Toggle history / diff pane |
+| `g` | Toggle history / diff pane. Selecting a pending file shows its diff unless history was chosen with `g` |
 | `f` | Fetch - count mapped CLs newer than the highest have CL |
-| `p` | Sync selected path (browser pane) or entire workspace (other panes) |
+| `p` | Sync selected path (browser pane) or entire workspace (other panes), then safely auto-merge (`-as`) and open the conflicts pane for anything left |
+| `z` | Undo the last revert, discard or move. Reverted content is kept in a hidden shelf until undone or until lazyp4 quits |
 | `r` | Refresh |
 | `c` | Cancel current operation |
 | `v` | Visual mode (disables mouse for text selection) |
-| `?` | Keybindings help |
+| `?` / `x` | Keybindings help and action menu - `Enter` runs the highlighted binding |
 | `q` | Quit |
 
 ### Browser pane
@@ -135,7 +136,7 @@ Type to fuzzy-search descriptions, or start with `@` to search keys. Use arrow k
 | `Enter` | Open file |
 | `o` | Reveal in file manager |
 | `l` / `h` | Expand / collapse folder |
-| `s` | Submit - opens description prompt; uses marked files if any. Unchanged files in the changelist are reverted first |
+| `s` | Submit - opens a summary and optional description (`Tab` switches field, `Ctrl+S` submits); uses marked files if any. Unchanged files in the changelist are reverted first |
 | `e` / `E` | Shelve selected or marked files into a new CL, with revert / without revert |
 | `m` | Move file(s) to a different CL |
 | `d` | Discard selected file, marked files, or CL files; skips confirmation if a single file is unchanged; `dd` also deletes local added files |
@@ -143,6 +144,8 @@ Type to fuzzy-search descriptions, or start with `@` to search keys. Use arrow k
 | `R` | Show conflicts (scoped to file or folder) |
 | `t` | Toggle tree / flat view |
 | `/` | Filter / search |
+
+Each pending file shows a status letter: `M` edit, `A` add, `D` delete, `R` move, `I` integrate or branch, `U` needs resolve.
 
 In discard confirmation, use `j` / `k` or arrow keys to choose, `Enter` to execute, and `Esc` to cancel. `x` reverts the confirmed files; `d` also deletes local files opened for add when that option is available.
 

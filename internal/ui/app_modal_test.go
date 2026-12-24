@@ -280,3 +280,20 @@ func TestBusyModalFooterKeepsProgressAndInputHints(t *testing.T) {
 		t.Fatal("typing c in the form canceled the background operation")
 	}
 }
+
+func TestSubmitModalJoinsSummaryAndDescription(t *testing.T) {
+	a := New(&p4.Client{}, 0, "", false)
+	a.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
+	a.modal = newSubmitModal("default", nil)
+	a.Update(tea.PasteMsg{Content: "Fix spawn"})
+	a.Update(tea.KeyPressMsg{Code: tea.KeyTab})
+	a.Update(tea.PasteMsg{Content: "First line"})
+	a.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	a.Update(tea.PasteMsg{Content: "Second line"})
+	if a.modal == nil {
+		t.Fatal("enter in the description closed the dialog")
+	}
+	if got, want := a.modal.description(), "Fix spawn\n\nFirst line\nSecond line"; got != want {
+		t.Fatalf("description = %q, want %q", got, want)
+	}
+}

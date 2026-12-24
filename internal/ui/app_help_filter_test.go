@@ -148,7 +148,7 @@ func TestHelpFilteredEndShowsLastBindingAtSmallHeight(t *testing.T) {
 func TestHelpHintAndBindingCountFollowFilteringAndScrolling(t *testing.T) {
 	a := openSearchableHelp(t, 120, 40)
 	view := ansi.Strip(a.renderHelpModal())
-	if !strings.Contains(strings.Split(view, "\n")[0], "──(Type to filter) ╮") || !strings.Contains(view, "1 of 15") {
+	if !strings.Contains(strings.Split(view, "\n")[0], "──(Type to filter) ╮") || !strings.Contains(view, "1 of 16") {
 		t.Fatalf("help lacks its filter hint or binding count: %q", view)
 	}
 	a.Update(tea.KeyPressMsg{Code: tea.KeyExtended, Text: "@enter"})
@@ -167,12 +167,12 @@ func TestHelpHintAndBindingCountFollowFilteringAndScrolling(t *testing.T) {
 	a.Update(tea.WindowSizeMsg{Width: 40, Height: 12})
 	a.Update(tea.KeyPressMsg{Code: tea.KeyDown})
 	a.Update(tea.KeyPressMsg{Code: tea.KeyDown})
-	if view = ansi.Strip(a.renderHelpModal()); !strings.Contains(view, "2 of 15") {
+	if view = ansi.Strip(a.renderHelpModal()); !strings.Contains(view, "2 of 16") {
 		t.Fatalf("count includes the section heading or blank row: %q", view)
 	}
 	a.Update(tea.KeyPressMsg{Code: '@', Text: "@"})
 	a.Update(tea.KeyPressMsg{Code: tea.KeyEnd})
-	if view = ansi.Strip(a.renderHelpModal()); !strings.Contains(view, "11 of 15") {
+	if view = ansi.Strip(a.renderHelpModal()); !strings.Contains(view, "12 of 16") {
 		t.Fatalf("count failed to follow filtered scrolling: %q", view)
 	}
 }
@@ -200,5 +200,22 @@ func TestHelpTemporarilyHidesUnderlyingSelection(t *testing.T) {
 	a.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
 	if a.showHelp || !strings.Contains(a.browserPane.View(), "48;") || a.browserPane.SelectedPath() != selection {
 		t.Fatal("closing help failed to restore the original selection highlight")
+	}
+}
+
+func TestHelpEnterRunsHighlightedAction(t *testing.T) {
+	a := New(&p4.Client{}, 0, "", false)
+	a.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
+	a.Update(tea.KeyPressMsg{Code: 'x', Text: "x"})
+	if !a.showHelp {
+		t.Fatal("x did not open the action menu")
+	}
+	for _, r := range "Toggle History" {
+		a.Update(tea.KeyPressMsg{Code: r, Text: string(r)})
+	}
+	before := a.historyMode
+	a.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	if a.showHelp || a.historyMode == before {
+		t.Fatal("enter did not close help and run the highlighted g binding")
 	}
 }

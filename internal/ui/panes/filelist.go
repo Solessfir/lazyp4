@@ -921,12 +921,7 @@ func (p *FileListPane) renderLines(innerW, innerH int) string {
 		case rowKindFile:
 			indent := strings.Repeat("  ", r.depth)
 			f := p.changelists[r.clIndex].Files[r.fileIndex]
-			// Color conveys action/change state — no action tags shown.
-			// [?] is kept as it signals a required user action (resolve needed).
-			actionTag := ""
-			if f.NeedsResolve {
-				actionTag = "[?] "
-			}
+			actionTag := actionLetter(f) + " "
 			name := r.label
 			if p.mode == ViewFlat {
 				if idx := strings.LastIndex(f.DepotFile, "/"); idx >= 0 {
@@ -1002,4 +997,25 @@ func shortName(path string, maxLen int) string {
 		return path
 	}
 	return "..." + path[len(path)-maxLen+3:]
+}
+
+// actionLetter is the one-letter status shown before a pending file, in the spirit
+// of git's short status. U (unresolved) wins because it needs the user's action.
+func actionLetter(f p4.OpenedFile) string {
+	if f.NeedsResolve {
+		return "U"
+	}
+	switch f.Action {
+	case p4.ActionEdit:
+		return "M"
+	case p4.ActionAdd:
+		return "A"
+	case p4.ActionDelete, p4.ActionMoveD:
+		return "D"
+	case p4.ActionMove:
+		return "R"
+	case p4.ActionBranch, p4.ActionInteg:
+		return "I"
+	}
+	return "?"
 }
