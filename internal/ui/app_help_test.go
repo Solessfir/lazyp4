@@ -92,18 +92,17 @@ func TestHelpSmallViewportScrollPreservesContext(t *testing.T) {
 	a.active = paneResolve
 	a.Update(tea.WindowSizeMsg{Width: 40, Height: 12})
 	a.Update(tea.KeyPressMsg{Code: '?', Text: "?"})
-	before := a.helpViewport.View()
 	a.Update(tea.KeyPressMsg{Code: tea.KeyDown})
-	if a.helpViewport.YOffset() != 1 || a.helpViewport.View() == before {
-		t.Fatal("help key scroll did not change the visible rows")
+	if a.helpCursor != 1 {
+		t.Fatal("down did not move to the next binding")
 	}
 	a.Update(tea.MouseWheelMsg{Button: tea.MouseWheelDown})
-	if a.helpViewport.YOffset() != 4 || !a.showHelp || a.active != paneResolve {
-		t.Fatal("help wheel scroll changed pane context or failed to scroll")
+	if a.helpCursor != 4 || !a.showHelp || a.active != paneResolve {
+		t.Fatal("help wheel changed pane context or failed to move")
 	}
 	a.Update(tea.KeyPressMsg{Code: tea.KeyUp})
-	if a.helpViewport.YOffset() != 3 {
-		t.Fatal("help up key did not scroll back")
+	if a.helpCursor != 3 {
+		t.Fatal("up did not move back")
 	}
 	a.Update(tea.KeyPressMsg{Code: tea.KeyEnd})
 	if a.helpViewport.YOffset() != max(0, a.helpViewport.TotalLineCount()-a.helpViewport.Height()) {

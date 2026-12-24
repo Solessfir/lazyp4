@@ -94,7 +94,7 @@ marked    = ""                   # Files marked for submit (default 10)
 filter    = ""                   # Filter bar (default 11)
 
 [linux]
-file_manager = ""                # File manager for `o` key (e.g. "nemo"). Auto-detected if empty.
+file_manager = ""                # File manager for `O` key (e.g. "nemo"). Auto-detected if empty.
 ```
 
 ### Themes and matugen
@@ -138,7 +138,7 @@ With `pending_position = "right"`, Pending moves to the top of the right column 
 
 Press `?` inside the app for context-sensitive help. Keys follow lazygit where the actions match: `c` submits, `s` shelves, `e` edits, `o` opens, `d` discards, `p` syncs and `z` undoes.
 
-Type to fuzzy-search descriptions, or start with `@` to search keys. Use arrow keys, Page Up/Down, Home, and End to scroll. Escape clears a filter first, then closes help; Ctrl+C or Enter closes it immediately.
+Type to fuzzy-search descriptions, or start with `@` to search keys. Use arrow keys, Page Up/Down, Home, and End to scroll. Escape clears a filter first, then closes help; Ctrl+C closes it immediately, and Enter runs the highlighted binding.
 
 ### Global
 
@@ -154,7 +154,7 @@ Type to fuzzy-search descriptions, or start with `@` to search keys. Use arrow k
 | `g` | Filter History to the selected file or folder; again to show the whole stream |
 | `f` | Fetch - count mapped CLs newer than the highest have CL |
 | `p` | Sync selected path (browser pane) or entire workspace (other panes), then safely auto-merge (`-as`) and open the conflicts pane for anything left |
-| `z` | Undo the last revert, discard or move. Reverted content is kept in a hidden shelf until undone or until lazyp4 quits |
+| `z` | Undo the last revert, discard or move. Reverted content is kept in a hidden shelf until undone or until lazyp4 quits. If a file is open again, changed on disk or locked by someone else, nothing is overwritten and the shelf appears in Shelved |
 | `r` | Refresh |
 | `X` | Cancel current operation |
 | `v` | Visual mode (disables mouse for text selection) |

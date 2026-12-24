@@ -6,6 +6,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/solessfir/lazyp4/internal/p4"
 )
@@ -338,14 +339,14 @@ func (p *BrowserPane) collectNodes(node *browserNode, depth int, out *[]browserR
 }
 
 // LoadSearchIndex stores a flat list of all files for use during filtering.
-func (p *BrowserPane) LoadSearchIndex(files []string) {
+func (p *BrowserPane) LoadSearchIndex(files []p4.WorkspaceEntry) {
 	p.searchIndex = nil
 	for _, f := range files {
-		name := f
-		if idx := strings.LastIndex(f, "/"); idx >= 0 && idx < len(f)-1 {
-			name = f[idx+1:]
+		name := f.ClientPath
+		if idx := strings.LastIndex(name, "/"); idx >= 0 && idx < len(name)-1 {
+			name = name[idx+1:]
 		}
-		p.searchIndex = append(p.searchIndex, &browserNode{name: name, path: f, tracked: true})
+		p.searchIndex = append(p.searchIndex, &browserNode{name: name, path: f.ClientPath, depotPath: f.DepotPath, localPath: f.LocalPath, tracked: true})
 	}
 }
 
@@ -980,9 +981,9 @@ func (p *BrowserPane) renderLines(innerW, innerH int) string {
 		row := rows[i]
 		var line string
 		if i == cur && p.focused {
-			line = cursorStyle(p.focused).Width(innerW).Render(p.renderRowPlain(row, innerW))
+			line = cursorStyle(p.focused).Width(innerW).Render(ansi.Truncate(p.renderRowPlain(row, innerW), innerW, "…"))
 		} else {
-			line = p.renderRow(row, innerW)
+			line = ansi.Truncate(p.renderRow(row, innerW), innerW, "…")
 			if i == cur {
 				line = cursorStyle(p.focused).Width(innerW).Render(line)
 			}
@@ -994,7 +995,7 @@ func (p *BrowserPane) renderLines(innerW, innerH int) string {
 	}
 
 	if showFilterBar {
-		filterBar := styleFilterBar.Render("/ " + p.filter)
+		filterBar := styleFilterBar.Render(ansi.Truncate("/ "+p.filter, innerW, "…"))
 		if sb.Len() > 0 {
 			sb.WriteByte('\n')
 		}
@@ -1005,17 +1006,7 @@ func (p *BrowserPane) renderLines(innerW, innerH int) string {
 }
 
 func truncateName(name string, available int) string {
-	if available <= 0 {
-		return ""
-	}
-	runes := []rune(name)
-	if len(runes) <= available {
-		return name
-	}
-	if available <= 1 {
-		return "…"
-	}
-	return string(runes[:available-1]) + "…"
+	return ansi.Truncate(name, max(0, available), "…")
 }
 
 func (p *BrowserPane) renderRow(row browserRow, maxW int) string {

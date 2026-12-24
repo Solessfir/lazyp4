@@ -61,11 +61,11 @@ func (a *App) mainPane() activePane {
 	return paneDiff
 }
 
-// SetPendingRight moves Pending from the side column to the top of the right
-// column, where long lists of binary files get the full width.
 // SetConfigPath records where lazyp4.toml lives, for the Status details.
 func (a *App) SetConfigPath(path string) { a.configPath = path }
 
+// SetPendingRight moves Pending from the side column to the top of the right
+// column, where long lists of binary files get the full width.
 func (a *App) SetPendingRight(right bool) {
 	a.pendingRight = right
 	a.layoutValid = false
@@ -106,7 +106,7 @@ func (a *App) geometry() geometry {
 	if a.pendingRight {
 		// Pending is the main work surface in Perforce, with long lists of binary
 		// files a diff cannot show, so it leads with two thirds of the column.
-		pendH := max(3, (contentH-logH)*2/3)
+		pendH := min(max(3, (contentH-logH)*2/3), contentH-logH)
 		g.side[pendingSlot] = rect{leftW, 0, rightW, pendH}
 		mainY = pendH
 	}
@@ -237,7 +237,7 @@ func (a *App) relayout() {
 		a.resolve.SetSize(g.main.w, g.main.h)
 	}
 	if g.cmdLog.w > 0 {
-		a.cmdLog.SetWidth(g.cmdLog.w)
+		a.cmdLog.SetSize(g.cmdLog.w, g.cmdLog.h)
 	}
 	a.refreshHelp()
 }
@@ -283,7 +283,7 @@ func (a *App) renderBody() string {
 		if g.side[i].h == 0 {
 			continue
 		}
-		if g.side[i].x > 0 {
+		if a.pendingRight && i == pendingSlot {
 			right = append(right, clip(view(p), g.side[i].h))
 		} else {
 			left = append(left, clip(view(p), g.side[i].h))
@@ -309,6 +309,9 @@ func (a *App) renderBody() string {
 // paneAt returns which pane contains the given screen coordinate.
 func (a *App) paneAt(x, y int) activePane {
 	a.relayout()
+	if y >= a.height-1 {
+		return -1 // hotkey bar, which clipped panes may reach under
+	}
 	g := a.layoutGeom
 	if g.status.contains(x, y) {
 		return paneStatus
@@ -334,6 +337,9 @@ func (a *App) handleClick(x, y int) (tea.Model, tea.Cmd) {
 	}
 	r, _ := a.layoutGeom.sideRect(p)
 	contentY := y - r.y - 1
+	if contentY >= r.h-2 {
+		contentY = -1 // bottom border
+	}
 	a.active = p
 	a.updateFocus()
 	switch p {
@@ -347,7 +353,7 @@ func (a *App) handleClick(x, y int) (tea.Model, tea.Cmd) {
 			a.fileList.SetCursor(a.fileList.ScrollOffset() + contentY)
 		}
 	case paneStreams:
-		if contentY >= 0 && contentY < r.h-2 {
+		if contentY >= 0 {
 			a.streamsPane.SetCursor(a.streamsPane.ScrollOffset() + contentY)
 		}
 		return a, nil
@@ -383,7 +389,13 @@ func (a *App) selectedHistoryPath() string {
 		}
 		return a.fileList.SelectedDepotPath()
 	case paneBrowser:
-		return a.browserPane.SelectedPath()
+		sel := a.browserPane.SelectedEntry()
+		if sel == nil || sel.IsDir {
+			return a.browserPane.SelectedPath()
+		}
+		if sel.Tracked {
+			return sel.DepotPath
+		}
 	}
 	return ""
 }

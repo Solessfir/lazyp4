@@ -6,7 +6,15 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
+// helpPosition is the highlighted binding, counted from 1, and how many there are.
 func (a *App) helpPosition() (position, total int) {
+	total = len(a.helpBindingLines())
+	return min(a.helpCursor+1, total), total
+}
+
+// helpBindingLines is the content line of each binding, skipping headings and spacing.
+func (a *App) helpBindingLines() []int {
+	var lines []int
 	line := 0
 	for i, row := range a.helpRowsFor(a.helpFilter.Value()) {
 		if row.section {
@@ -14,14 +22,35 @@ func (a *App) helpPosition() (position, total int) {
 				line++
 			}
 		} else {
-			total++
-			if position == 0 && line >= a.helpViewport.YOffset() {
-				position = total
-			}
+			lines = append(lines, line)
 		}
 		line++
 	}
-	return position, total
+	return lines
+}
+
+// moveHelpCursor highlights another binding and scrolls it into view.
+func (a *App) moveHelpCursor(delta int) {
+	// The bindings can change while help is open, such as when files finish loading.
+	a.helpViewport.SetContent(a.helpContent())
+	lines := a.helpBindingLines()
+	a.helpCursor = max(0, min(a.helpCursor+delta, len(lines)-1))
+	if a.helpCursor == 0 {
+		a.helpViewport.GotoTop() // keeps the first heading visible
+		return
+	}
+	line, top, height := lines[a.helpCursor], a.helpViewport.YOffset(), a.helpViewport.Height()
+	if line < top {
+		a.helpViewport.SetYOffset(line)
+	} else if line >= top+height {
+		a.helpViewport.SetYOffset(line - height + 1)
+	}
+}
+
+// helpFilterChanged shows the new matches from the top.
+func (a *App) helpFilterChanged() {
+	a.helpCursor = 0
+	a.refreshHelp()
 }
 
 func (a *App) refreshHelp() {
@@ -35,6 +64,7 @@ func (a *App) refreshHelp() {
 	a.helpViewport.SetHeight(max(1, height))
 	a.helpViewport.SetContent(a.helpContent())
 	a.helpViewport.SetYOffset(a.helpViewport.YOffset())
+	a.moveHelpCursor(0)
 }
 
 func (a *App) handleHelpKey(key tea.KeyPressMsg) (tea.Model, tea.Cmd) {
@@ -42,8 +72,7 @@ func (a *App) handleHelpKey(key tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case "esc":
 		if a.helpFilter.Value() != "" {
 			a.helpFilter.SetValue("")
-			a.refreshHelp()
-			a.helpViewport.GotoTop()
+			a.helpFilterChanged()
 			return a, nil
 		}
 		a.showHelp = false
@@ -72,30 +101,29 @@ func (a *App) handleHelpKey(key tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			return a, nil
 		}
 	case "up":
-		a.helpViewport.ScrollUp(1)
+		a.moveHelpCursor(-1)
 		return a, nil
 	case "down":
-		a.helpViewport.ScrollDown(1)
+		a.moveHelpCursor(1)
 		return a, nil
 	case "pgup":
-		a.helpViewport.PageUp()
+		a.moveHelpCursor(-a.helpViewport.Height())
 		return a, nil
 	case "pgdown":
-		a.helpViewport.PageDown()
+		a.moveHelpCursor(a.helpViewport.Height())
 		return a, nil
 	case "home":
-		a.helpViewport.GotoTop()
+		a.moveHelpCursor(-a.helpCursor)
 		return a, nil
 	case "end":
-		a.helpViewport.GotoBottom()
+		a.moveHelpCursor(len(a.helpBindingLines()))
 		return a, nil
 	}
 	previous := a.helpFilter.Value()
 	var cmd tea.Cmd
 	a.helpFilter, cmd = a.helpFilter.Update(key)
 	if a.helpFilter.Value() != previous {
-		a.refreshHelp()
-		a.helpViewport.GotoTop()
+		a.helpFilterChanged()
 	}
 	return a, cmd
 }
@@ -123,7 +151,7 @@ func helpRowKey(keys string) (tea.KeyPressMsg, bool) {
 	case "space":
 		return tea.KeyPressMsg{Code: tea.KeySpace, Text: " "}, true
 	case "enter":
-		return tea.KeyPressMsg{Code: tea.KeyEnter}, false
+		return tea.KeyPressMsg{Code: tea.KeyEnter}, true
 	case "tab":
 		return tea.KeyPressMsg{Code: tea.KeyTab}, true
 	case "esc", "?", "x":

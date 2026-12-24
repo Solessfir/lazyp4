@@ -85,7 +85,7 @@ func TestHelpSearchConsumesLettersPasteAndUnicodeEditing(t *testing.T) {
 }
 
 func TestHelpCloseKeysNeverExecuteUnderlyingAction(t *testing.T) {
-	for _, key := range []tea.KeyPressMsg{{Code: tea.KeyEnter}, {Code: 'c', Mod: tea.ModCtrl}} {
+	for _, key := range []tea.KeyPressMsg{{Code: 'c', Mod: tea.ModCtrl}} {
 		a := openSearchableHelp(t, 120, 40)
 		a.Update(tea.KeyPressMsg{Code: tea.KeyExtended, Text: "checkout"})
 		a.Update(key)
@@ -167,12 +167,12 @@ func TestHelpHintAndBindingCountFollowFilteringAndScrolling(t *testing.T) {
 	a.Update(tea.WindowSizeMsg{Width: 40, Height: 12})
 	a.Update(tea.KeyPressMsg{Code: tea.KeyDown})
 	a.Update(tea.KeyPressMsg{Code: tea.KeyDown})
-	if view = ansi.Strip(a.renderHelpModal()); !strings.Contains(view, "2 of 19") {
+	if view = ansi.Strip(a.renderHelpModal()); !strings.Contains(view, "3 of 19") {
 		t.Fatalf("count includes the section heading or blank row: %q", view)
 	}
 	a.Update(tea.KeyPressMsg{Code: '@', Text: "@"})
 	a.Update(tea.KeyPressMsg{Code: tea.KeyEnd})
-	if view = ansi.Strip(a.renderHelpModal()); !strings.Contains(view, "15 of 19") {
+	if view = ansi.Strip(a.renderHelpModal()); !strings.Contains(view, "19 of 19") {
 		t.Fatalf("count failed to follow filtered scrolling: %q", view)
 	}
 }

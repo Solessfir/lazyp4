@@ -66,10 +66,11 @@ func TestDiscardDeletesOnlyConfirmedAbandonedAdds(t *testing.T) {
 				a := New(&p4.Client{Workspace: "workspace", Root: root}, 0, "", false)
 				files := []string{"//workspace/moved.txt", "//workspace/new space%23%40%2523.txt"}
 				msg := unwrapActivityResult(a.cmdRevertAndDeleteLocal(files, []string{moved, selected}, clID)())
-				if _, failed := msg.(opDoneMsg); failed != test.malformed {
+				done, ok := msg.(revertDoneMsg)
+				if !ok || (done.err != nil) != test.malformed {
 					t.Fatalf("unexpected discard result: %#v", msg)
 				}
-				if done, ok := msg.(revertDoneMsg); ok {
+				if done.err == nil {
 					wantCount := 0
 					if test.wantReported {
 						wantCount = 1

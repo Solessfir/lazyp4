@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"unicode"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -76,7 +77,9 @@ func editorCommand() ([]string, error) {
 		if _, err := exec.LookPath(value); err == nil {
 			return []string{value}, nil
 		}
-		return strings.Fields(value), nil
+		if words := splitCommand(value); len(words) > 0 {
+			return words, nil
+		}
 	}
 	fallbacks := []string{"nvim", "vim", "nano", "vi"}
 	if runtime.GOOS == "windows" {
@@ -90,23 +93,66 @@ func editorCommand() ([]string, error) {
 	return nil, errors.New("No editor found - set $EDITOR")
 }
 
+// splitCommand splits a command line at spaces outside quotes. Backslashes are
+// literal, since Windows paths are full of them.
+func splitCommand(line string) []string {
+	var words []string
+	var word strings.Builder
+	var quote rune
+	inWord := false
+	for _, r := range line {
+		switch {
+		case quote != 0 && r == quote:
+			quote = 0
+		case quote == 0 && (r == '"' || r == '\''):
+			quote, inWord = r, true
+		case quote == 0 && unicode.IsSpace(r):
+			if inWord {
+				words = append(words, word.String())
+				word.Reset()
+				inWord = false
+			}
+		default:
+			word.WriteRune(r)
+			inWord = true
+		}
+	}
+	if inWord {
+		words = append(words, word.String())
+	}
+	return words
+}
+
 // cmdReconcileFolder reconciles the selected folder, or the folder holding the selected file.
 func (a *App) cmdReconcileFolder() tea.Cmd {
-	path := a.browserLocalPath()
-	if path == "" {
+	sel := a.browserPane.SelectedEntry()
+	if sel == nil {
 		return nil
 	}
-	if sel := a.browserPane.SelectedEntry(); sel != nil && !sel.IsDir {
-		dir := filepath.Dir(path)
-		// A file at the top level would silently scan the entire workspace, which can take very long.
-		if dir == filepath.Clean(a.client.Root) {
-			a.status = "Select the workspace root to reconcile everything"
-			return nil
+	target := a.browserLocalTarget()
+	if !sel.IsDir {
+		file, root := target, filepath.Clean(a.client.Root)
+		target = func() (string, error) {
+			path, err := file()
+			if err != nil {
+				return "", err
+			}
+			dir := filepath.Dir(path)
+			// A file at the top level would silently scan the entire workspace, which can take very long.
+			if dir == root {
+				return "", errors.New("select the workspace root to reconcile everything")
+			}
+			return dir + string(filepath.Separator) + "...", nil
 		}
-		path = dir + string(filepath.Separator) + "..."
+		if sel.LocalPath != "" {
+			if _, err := target(); err != nil {
+				a.status = err.Error()
+				return nil
+			}
+		}
 	}
 	a.status = "Reconciling folder..."
-	return a.cmdReconcile(path)
+	return a.cmdReconcile(target)
 }
 
 // browserSwitchLabel names the tree that b switches to.

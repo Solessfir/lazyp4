@@ -230,7 +230,7 @@ type browserStatusMsg struct {
 
 type browserSearchDoneMsg struct {
 	epoch uint64
-	files []string
+	files []p4.WorkspaceEntry
 	err   error
 }
 
@@ -383,6 +383,8 @@ type App struct {
 
 	// operation in progress (sync or submit)
 	opRunning   bool
+	opQuiet     bool   // the operation is short, so it is only shown once it takes a while
+	quitting    bool   // quit when the running operation is done
 	opName      string // "Syncing" or "Submitting"
 	opTotal     int
 	opDone      int
@@ -445,6 +447,7 @@ type App struct {
 	showHelp       bool
 	selectMode     bool // mouse disabled so terminal can select text
 	helpViewport   viewport.Model
+	helpCursor     int // highlighted binding
 	helpFilter     textinput.Model
 }
 
@@ -498,6 +501,9 @@ func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return a, activityCmd
 	}
 	model, cmd := a.update(msg)
+	if a.quitting && !a.opRunning {
+		return model, tea.Quit
+	}
 	return model, tea.Batch(cmd, a.cmdActivityTick())
 }
 
@@ -741,7 +747,11 @@ func (a *App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.err != nil {
 			a.status = "filelog error: " + m.err.Error()
 		} else {
+			previous := a.log.SelectedChange()
 			a.log.SetEntries(m.entries)
+			if a.active == paneLog && a.log.SelectedChange() != previous {
+				return a, a.cmdSelectionDetails()
+			}
 		}
 		return a, nil
 
@@ -766,7 +776,7 @@ func (a *App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case postSyncResolveMsg:
 		if m.request != a.resolveRequest {
-			return a, nil
+			return a, a.refresh()
 		}
 		if m.err != nil {
 			a.cmdLog.Add("p4 resolve -as", "error: "+m.err.Error())
@@ -923,7 +933,7 @@ func (a *App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 			if opName == "Syncing" {
 				a.pinnedCL = ""
-				cmds = append(cmds, a.cmdPostSyncResolve())
+				cmds = append(cmds, a.cmdPostSyncResolve(""))
 			}
 			a.cmdLog.Add(p4cmd, plural(fileCount, "file"))
 		}
@@ -959,6 +969,11 @@ func (a *App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return a.handleToggleDone(m)
 
 	case revertDoneMsg:
+		if m.err != nil {
+			a.status = "revert failed: " + m.err.Error()
+			a.cmdLog.Add("p4 revert", "error: "+m.err.Error())
+			return a, tea.Batch(a.refresh(), a.cmdLoadShelved())
+		}
 		n := len(m.files)
 		a.status = fmt.Sprintf("Reverted %d file(s)", n)
 		basenames := make([]string, n)
@@ -973,6 +988,9 @@ func (a *App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		a.fileList.ClearMarks()
 		if m.undo != nil {
 			a.pushUndo(*m.undo)
+		}
+		if m.note != "" {
+			a.cmdLog.Add("undo", m.note)
 		}
 		return a, a.refresh()
 
@@ -999,8 +1017,12 @@ func (a *App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return a, nil
 		}
 		if m.err == nil {
+			previous := a.shelvedPane.SelectedCL()
 			a.shelvedPane.SetCLs(a.withoutUndoShelves(m.cls))
 			a.relayout() // update pending height too
+			if a.active == paneShelved && a.shelvedPane.SelectedCL() != previous {
+				return a, a.cmdSelectionDetails()
+			}
 		}
 		return a, nil
 
@@ -1064,6 +1086,8 @@ func (a *App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			a.statusPane.SetInfo(m.info)
 			if rootsChanged {
 				a.streamsPane.SetPending(-1)
+				a.historyScope = "" // the filtered path belongs to the previous stream
+				a.log.SetScope("")
 			}
 			cmds := []tea.Cmd{a.cmdFetchCurrentCL(), a.cmdFetch(), a.cmdLoadShelved()}
 			a.isStreamDepot = m.info.Stream != ""
@@ -1235,7 +1259,11 @@ func (a *App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		a.status = label + " complete: " + m.path
 		a.cmdLog.Add(p4cmd+m.path, "done")
-		return a, tea.Batch(a.refresh(), a.cmdFetch(), a.cmdFetchCurrentCL(), a.cmdPostSyncResolve())
+		cmds := []tea.Cmd{a.refresh(), a.cmdFetch(), a.cmdFetchCurrentCL()}
+		if !m.force {
+			cmds = append(cmds, a.cmdPostSyncResolve(m.path))
+		}
+		return a, tea.Batch(cmds...)
 
 	case fileActionDoneMsg:
 		logPath := filepath.ToSlash(m.path)
@@ -1317,12 +1345,15 @@ func (a *App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.err != nil {
 			a.status = "stream switch failed: " + m.err.Error()
 			a.cmdLog.Add("p4 switch", "error: "+m.err.Error())
-		} else {
-			a.status = "Stream switched to " + m.stream
-			a.cmdLog.Add("p4 switch "+m.stream, "done")
-			return a, tea.Batch(a.cmdInfo(), a.refresh())
+			// Files may already have moved to the default changelist.
+			return a, a.refresh()
 		}
-		return a, nil
+		a.status = "Stream switched to " + m.stream
+		a.cmdLog.Add("p4 switch "+m.stream, "done")
+		return a, tea.Batch(a.cmdInfo(), a.refresh())
+
+	case QuitMsg:
+		return a, a.quit()
 
 	case undoDoneMsg:
 		return a.handleUndoDone(m)
@@ -1357,9 +1388,9 @@ func (a *App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if a.showHelp {
 			switch m.Button {
 			case tea.MouseWheelUp:
-				a.helpViewport.ScrollUp(3)
+				a.moveHelpCursor(-3)
 			case tea.MouseWheelDown:
-				a.helpViewport.ScrollDown(3)
+				a.moveHelpCursor(3)
 			}
 			return a, nil
 		}
@@ -1395,6 +1426,9 @@ func (a *App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return a, nil
 
 	case tea.MouseClickMsg:
+		if a.showHelp {
+			return a, nil
+		}
 		if m.Button == tea.MouseLeft {
 			return a.handleClick(m.X, m.Y)
 		}
@@ -1431,7 +1465,11 @@ func (a *App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case a.modal != nil:
 		cmd = a.modal.update(msg)
 	case a.showHelp:
+		previous := a.helpFilter.Value()
 		a.helpFilter, cmd = a.helpFilter.Update(msg)
+		if a.helpFilter.Value() != previous {
+			a.helpFilterChanged()
+		}
 	}
 	return a, cmd
 }
@@ -1453,6 +1491,7 @@ func (a *App) handleKey(m tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	if m.String() == "?" || (m.String() == "x" && !a.activePaneInFilterMode()) {
 		a.showHelp = true
 		a.updateFocus()
+		a.helpCursor = 0
 		a.helpFilter.SetValue("")
 		cmd := a.helpFilter.Focus()
 		a.refreshHelp()
@@ -1496,7 +1535,7 @@ func (a *App) handleKey(m tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 
 	if a.opRunning {
 		switch m.String() {
-		case "p", "P", "c", "s", "S", "E", "d", "u", "D", "F", "m", "R", "a", "i", "y":
+		case "p", "P", "c", "s", "S", "E", "e", "d", "u", "D", "F", "m", "R", "a", "i", "y", "z":
 			a.status = a.opName + " in progress"
 			return a, nil
 		}
@@ -1521,9 +1560,14 @@ func (a *App) handleKey(m tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	// Block server-dependent operations when offline.
 	if a.offlineMode {
 		switch m.String() {
-		case "p", "c", "s", "S", "E", "d", "u", "D", "F", "f", "m", "R", "a":
+		case "p", "P", "c", "s", "S", "E", "d", "u", "D", "F", "f", "m", "R", "a", "z", "i", "g":
 			a.status = "Offline — p4 server unreachable"
 			return a, nil
+		case "space", "enter", "l":
+			if a.active == paneStreams || a.active == paneLog || a.active == paneBrowser && m.String() == "space" {
+				a.status = "Offline — p4 server unreachable"
+				return a, nil
+			}
 		}
 	}
 
@@ -1532,10 +1576,7 @@ func (a *App) handleKey(m tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		a.selectMode = true
 		return a, nil
 	case "q", "ctrl+c":
-		if a.opCancel != nil {
-			a.opCancel()
-		}
-		return a, tea.Quit
+		return a, a.quit()
 	case "i":
 		if !a.isStreamDepot {
 			a.integrateModal = newIntegrateModalClassic()
@@ -1568,7 +1609,7 @@ func (a *App) handleKey(m tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return a, tea.Batch(cmds...)
 	case "t":
 		a.fileList.ToggleMode()
-		return a, nil
+		return a, a.cmdSelectionDetails()
 	case "f":
 		a.statusPane.SetFetching()
 		a.status = "Fetching..."
@@ -1640,8 +1681,10 @@ func (a *App) handleKey(m tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		if len(marked) > 0 {
 			return a, a.cmdRevertUnchangedFiles(marked)
 		}
-		if f := a.fileList.SelectedFile(); f != nil {
-			return a, a.cmdRevertUnchangedFiles([]p4.OpenedFile{*f})
+		if !a.fileList.IsOnCLHeader() {
+			if files := a.fileList.SelectedRowFiles(); len(files) > 0 {
+				return a, a.cmdRevertUnchangedFiles(files)
+			}
 		}
 		if clID := a.fileList.SelectedCL(); clID != "" {
 			return a, a.cmdRevertUnchangedCL(clID)
@@ -1690,7 +1733,7 @@ func (a *App) handleKey(m tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 				}
 				return a, a.cmdRevertCheck(f.ClientFile, "")
 			} else if clID := a.fileList.SelectedCL(); clID != "" {
-				cls := a.fileList.FilesForCL(clID)
+				cls := a.fileList.SelectedRowFiles()
 				if len(cls) == 0 {
 					a.status = "No files in CL " + clID
 					return a, nil
@@ -1797,6 +1840,10 @@ func (a *App) handleKey(m tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case "@":
 		a.showCmdLog = !a.showCmdLog
 		a.layoutValid = false
+		if !a.showCmdLog && a.active == paneCmdLog {
+			a.active = a.mainPane()
+			a.updateFocus()
+		}
 		return a, nil
 	case "0":
 		a.active = a.mainPane()
@@ -1813,7 +1860,7 @@ func (a *App) handleKey(m tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		case paneStreams:
 			a.streamsPane.JumpBottom()
 		}
-		return a, nil
+		return a, a.cmdSelectionDetails()
 	case "K":
 		switch a.active {
 		case paneBrowser:
@@ -1825,7 +1872,7 @@ func (a *App) handleKey(m tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		case paneStreams:
 			a.streamsPane.JumpTop()
 		}
-		return a, nil
+		return a, a.cmdSelectionDetails()
 	case "H":
 		switch a.active {
 		case paneBrowser:
@@ -1834,7 +1881,7 @@ func (a *App) handleKey(m tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		case paneFileList:
 			a.fileList.CollapseAll()
 		}
-		return a, nil
+		return a, a.cmdSelectionDetails()
 	case "L":
 		switch a.active {
 		case paneBrowser:
@@ -1850,7 +1897,7 @@ func (a *App) handleKey(m tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		case paneFileList:
 			a.fileList.ExpandAll()
 		}
-		return a, nil
+		return a, a.cmdSelectionDetails()
 	case "right":
 		a.cycleFocusForward()
 		return a, a.cmdSelectionDetails()
@@ -1961,8 +2008,8 @@ func (a *App) handleKey(m tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			}
 			return a, nil
 		case "u":
-			if lp := a.browserLocalPath(); lp != "" {
-				return a, a.cmdRevertUnchangedPath(lp)
+			if target := a.browserLocalTarget(); target != nil {
+				return a, a.cmdRevertUnchangedPath(target)
 			}
 			return a, nil
 		case "space":
@@ -1970,9 +2017,9 @@ func (a *App) handleKey(m tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		case "a":
 			return a, a.cmdReconcileFolder()
 		case "E":
-			if lp := a.browserLocalPath(); lp != "" {
+			if target := a.browserLocalTarget(); target != nil {
 				a.status = "Checking out..."
-				return a, a.cmdEdit(lp)
+				return a, a.cmdEdit(target)
 			}
 			return a, nil
 		}
@@ -2192,13 +2239,7 @@ func (a *App) filesToShelve() []p4.OpenedFile {
 	if marked := a.fileList.MarkedFiles(); len(marked) > 0 {
 		return marked
 	}
-	if f := a.fileList.SelectedFile(); f != nil {
-		return []p4.OpenedFile{*f}
-	}
-	if clID := a.fileList.SelectedCL(); clID != "" {
-		return a.fileList.FilesForCL(clID)
-	}
-	return nil
+	return a.fileList.SelectedRowFiles()
 }
 
 func (a *App) execShelveWithDesc() tea.Cmd {
@@ -2449,7 +2490,7 @@ func (a *App) renderHotkeys() string {
 		}
 		return " " + ansi.Truncate(hint, max(0, a.width-1), "…")
 	}
-	if a.opRunning {
+	if a.opRunning && !a.opQuiet {
 		return a.renderProgressBar()
 	}
 
@@ -3204,7 +3245,7 @@ func (a *App) cmdOpenedFileDetails(f *p4.OpenedFile) tea.Cmd {
 	a.diffRequest++
 	request := a.diffRequest
 	a.diff.SetContent("")
-	client, depotFile := a.client, f.DepotFile
+	client, depotFile := *a.client, f.DepotFile
 	return func() tea.Msg {
 		d, err := client.FileDetails(depotFile)
 		if err != nil {
@@ -3390,12 +3431,16 @@ func (a *App) cmdBrowserSearch(root string, mode panes.BrowserMode) tea.Cmd {
 	client := *a.client
 	return a.withActivity("Searching", func() tea.Msg {
 		wildcard := depotWildcard(root)
-		var files []string
+		var files []p4.WorkspaceEntry
 		var err error
 		if mode == panes.BrowserModeWorkspace {
 			files, err = client.BrowserWorkspaceFiles(wildcard)
 		} else {
-			files, err = client.BrowserDepotFiles(wildcard)
+			var paths []string
+			paths, err = client.BrowserDepotFiles(wildcard)
+			for _, path := range paths {
+				files = append(files, p4.WorkspaceEntry{ClientPath: path, DepotPath: path})
+			}
 		}
 		return browserSearchDoneMsg{epoch: epoch, files: files, err: err}
 	})
@@ -3461,19 +3506,17 @@ func (a *App) cmdResolveList(path string) tea.Cmd {
 
 // cmdPostSyncResolve accepts the non-conflicting side of files a sync scheduled
 // for resolve (p4 resolve -as), so only real conflicts are left for the user.
-func (a *App) cmdPostSyncResolve() tea.Cmd {
+// An empty path covers the whole workspace.
+func (a *App) cmdPostSyncResolve(path string) tea.Cmd {
+	if a.opRunning {
+		return nil
+	}
 	a.resolveRequest++
 	request := a.resolveRequest
 	client := *a.client
-	return a.withActivity("Merging", func() tea.Msg {
-		before, err := client.ResolveList("")
-		if err != nil || len(before) == 0 {
-			return postSyncResolveMsg{request: request, err: err}
-		}
-		// A failed safe merge just leaves every file for the user.
-		_ = client.AutoResolve("", []string{"-as"})
-		remaining, err := client.ResolveList("")
-		return postSyncResolveMsg{request: request, merged: len(before) - len(remaining), conflicts: remaining, err: err}
+	return a.guarded("Merging", func() tea.Msg {
+		merged, remaining, err := client.MergeSynced(path)
+		return postSyncResolveMsg{request: request, merged: merged, conflicts: remaining, err: err}
 	})
 }
 
@@ -3542,10 +3585,14 @@ func (a *App) cmdRevertUnchangedFiles(files []p4.OpenedFile) tea.Cmd {
 }
 
 // cmdRevertUnchangedPath runs p4 revert -a on a local path (supports wildcards).
-func (a *App) cmdRevertUnchangedPath(localPath string) tea.Cmd {
+func (a *App) cmdRevertUnchangedPath(target localTarget) tea.Cmd {
 	client := *a.client
 	return a.withActivity("Reverting unchanged", func() tea.Msg {
-		if err := client.RevertUnchangedPaths([]string{localPath}); err != nil {
+		localPath, err := target()
+		if err == nil {
+			err = client.RevertUnchangedPaths([]string{localPath})
+		}
+		if err != nil {
 			return opDoneMsg{"revert unchanged failed: " + err.Error(), "p4 revert -a", "error: " + err.Error()}
 		}
 		return revertDoneMsg{}
@@ -3565,41 +3612,38 @@ func (a *App) cmdRevertUnchangedCL(clID string) tea.Cmd {
 func (a *App) cmdRevert(clientFiles []string, clID string) tea.Cmd {
 	client := *a.client
 	sourceCLs := a.sourceCLsForClientFiles(clientFiles)
-	origins := a.originsFor(clientFiles)
-	return a.withActivity("Reverting", func() tea.Msg {
-		var err error
-		shelf := snapshotForUndo(client, clientFiles, origins)
-		switch {
-		case shelf != "":
-			_, err = client.RevertCL(shelf, clientFiles)
-		case clID != "":
-			_, err = client.RevertCL(clID, clientFiles)
-		default:
-			_, err = client.RevertFiles(clientFiles)
-		}
+	return a.guarded("Reverting", func() tea.Msg {
+		undo, note, err := revertWithUndo(client, clientFiles, clID, func(scope string, files []string) error {
+			var err error
+			if scope != "" {
+				_, err = client.RevertCL(scope, files)
+			} else {
+				_, err = client.RevertFiles(files)
+			}
+			return err
+		})
 		if err != nil {
-			return opDoneMsg{"revert failed: " + err.Error(), "p4 revert", "error: " + err.Error()}
+			return revertDoneMsg{err: err}
 		}
 		for _, cl := range sourceCLs {
 			_ = client.DeleteChange(cl)
 		}
-		return revertDoneMsg{files: clientFiles, undo: revertUndo(shelf, origins, len(clientFiles))}
+		return revertDoneMsg{files: clientFiles, undo: undo, note: note}
 	})
 }
 
 func (a *App) cmdRevertAndDeleteLocal(clientFiles, localFiles []string, clID string) tea.Cmd {
 	client := *a.client
 	sourceCLs := a.sourceCLsForClientFiles(clientFiles)
-	origins := a.originsFor(clientFiles)
-	return a.withActivity("Discarding", func() tea.Msg {
-		revertCL := clID
-		shelf := snapshotForUndo(client, clientFiles, origins)
-		if shelf != "" {
-			revertCL = shelf
-		}
-		result, err := client.RevertForDiscard(revertCL, clientFiles)
+	return a.guarded("Discarding", func() tea.Msg {
+		var result p4.RevertResult
+		undo, note, err := revertWithUndo(client, clientFiles, clID, func(scope string, files []string) error {
+			var err error
+			result, err = client.RevertForDiscard(scope, files)
+			return err
+		})
 		if err != nil {
-			return opDoneMsg{"revert failed: " + err.Error(), "p4 revert", "error: " + err.Error()}
+			return revertDoneMsg{err: err}
 		}
 		for _, cl := range sourceCLs {
 			_ = client.DeleteChange(cl)
@@ -3613,7 +3657,7 @@ func (a *App) cmdRevertAndDeleteLocal(clientFiles, localFiles []string, clID str
 				_ = os.Remove(local)
 			}
 		}
-		return revertDoneMsg{files: result.Files, undo: revertUndo(shelf, origins, len(result.Files))}
+		return revertDoneMsg{files: result.Files, undo: undo, note: note}
 	})
 }
 
@@ -3663,6 +3707,8 @@ func (a *App) sourceCLsForClientFiles(clientFiles []string) []string {
 }
 
 type revertDoneMsg struct {
+	err   error
+	note  string // why the revert cannot be undone
 	files []string
 	undo  *undoEntry
 }
@@ -3693,25 +3739,40 @@ func (a *App) cmdOpenFile(depotPath string) tea.Cmd {
 
 // browserLocalPath returns the local filesystem path for the currently selected
 // browser entry, appending /... for directories. Mapping failures have no target.
-func (a *App) browserLocalPath() string {
-	if sel := a.browserPane.SelectedEntry(); sel != nil {
-		if sel.LocalPath != "" {
-			if sel.IsDir {
-				return sel.LocalPath + string(filepath.Separator) + "..."
+// localTarget finds a local path. It may ask the server, so call it from a command.
+type localTarget func() (string, error)
+
+// browserLocalTarget is the local path of the Browser selection, ending in "..."
+// for folders, or nil without a selection.
+func (a *App) browserLocalTarget() localTarget {
+	sel := a.browserPane.SelectedEntry()
+	if sel == nil {
+		return nil
+	}
+	if sel.LocalPath == "" {
+		client := *a.client
+		return func() (string, error) {
+			local, err := client.WhereLocal(sel.DepotPath)
+			if err == nil && local == "" {
+				err = fmt.Errorf("%s is not in the workspace view", sel.DepotPath)
 			}
-			return sel.LocalPath
-		}
-		if local, err := a.client.WhereLocal(sel.DepotPath); err == nil {
-			return local
+			return local, err
 		}
 	}
-	return ""
+	local := sel.LocalPath
+	if sel.IsDir {
+		local += string(filepath.Separator) + "..."
+	}
+	return func() (string, error) { return local, nil }
 }
 
-func (a *App) cmdReconcile(path string) tea.Cmd {
+func (a *App) cmdReconcile(target localTarget) tea.Cmd {
 	client := *a.client
 	return a.withActivity("Reconciling", func() tea.Msg {
-		_, err := client.Reconcile(path)
+		path, err := target()
+		if err == nil {
+			_, err = client.Reconcile(path)
+		}
 		result := fileActionDoneMsg{op: "reconcile", path: path, err: err}
 		if err == nil {
 			result.readOnlyCount, result.readOnlyErr = client.RestoreReadOnly(path)
@@ -3720,11 +3781,14 @@ func (a *App) cmdReconcile(path string) tea.Cmd {
 	})
 }
 
-func (a *App) cmdEdit(localPath string) tea.Cmd {
+func (a *App) cmdEdit(target localTarget) tea.Cmd {
 	client := *a.client
 	return a.withActivity("Checking out", func() tea.Msg {
-		_, err := client.Edit(localPath)
-		return fileActionDoneMsg{op: "edit", path: localPath, err: err}
+		path, err := target()
+		if err == nil {
+			_, err = client.Edit(path)
+		}
+		return fileActionDoneMsg{op: "edit", path: path, err: err}
 	})
 }
 
@@ -3937,13 +4001,7 @@ func (a *App) filesToMove() []p4.OpenedFile {
 	if marked := a.fileList.MarkedFiles(); len(marked) > 0 {
 		return marked
 	}
-	if f := a.fileList.SelectedFile(); f != nil {
-		return []p4.OpenedFile{*f}
-	}
-	if clID := a.fileList.SelectedCL(); clID != "" {
-		return a.fileList.FilesForCL(clID)
-	}
-	return nil
+	return a.fileList.SelectedRowFiles()
 }
 
 func (a *App) execMoveToCL() tea.Cmd {
@@ -3962,7 +4020,7 @@ func (a *App) execMoveToCL() tea.Cmd {
 	}
 	sourceCLs := uniqueNonDefaultCLs(files)
 	origins := a.originsFor(clientFiles)
-	return a.withActivity("Moving files", func() tea.Msg {
+	return a.guarded("Moving files", func() tea.Msg {
 		clID := "default"
 		created := false
 		if name != "" {

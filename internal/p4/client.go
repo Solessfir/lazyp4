@@ -818,6 +818,72 @@ func (c *Client) ResolveList(path string) ([]ConflictFile, error) {
 	return conflicts, nil
 }
 
+// MergeSynced accepts the non-conflicting side (p4 resolve -as) of files that a sync
+// of path scheduled for resolve, or of the whole workspace when path is empty. It
+// returns how many were merged and which still need the user. Integrations are left
+// alone: their source is another file, and reviewing them is up to the user.
+func (c *Client) MergeSynced(path string) (int, []ConflictFile, error) {
+	synced, mixed, err := c.syncConflicts(path)
+	if err != nil || len(synced) == 0 {
+		return 0, nil, err
+	}
+	var files []string
+	for _, f := range synced {
+		if !mixed[f.ClientFile] {
+			files = append(files, f.ClientFile)
+		}
+	}
+	if len(files) == 0 {
+		return 0, synced, nil
+	}
+	// A failed safe merge just leaves every file for the user.
+	_, _ = c.run(append([]string{"resolve", "-as"}, fileSpecs(files)...)...)
+	remaining, _, err := c.syncConflicts(path)
+	return len(synced) - len(remaining), remaining, err
+}
+
+// syncConflicts lists files whose pending resolve is against their own depot file.
+// mixed holds files that also have an integration to resolve, which p4 resolve
+// cannot treat separately.
+func (c *Client) syncConflicts(path string) (synced []ConflictFile, mixed map[string]bool, err error) {
+	conflicts, err := c.ResolveList(path)
+	if err != nil {
+		return nil, nil, err
+	}
+	var files []string
+	for _, f := range conflicts {
+		if f.FromFile != "" {
+			files = append(files, f.ClientFile)
+		}
+	}
+	if len(files) == 0 {
+		return nil, nil, nil
+	}
+	out, err := c.whereFiles(files)
+	if err != nil {
+		return nil, nil, err
+	}
+	depot := map[string]string{}
+	for _, r := range parseZtag(out) {
+		local := filepath.Clean(r["path"])
+		if _, excluded := r["unmap"]; excluded {
+			delete(depot, local)
+		} else {
+			depot[local] = r["depotFile"]
+		}
+	}
+	mixed = map[string]bool{}
+	for _, f := range conflicts {
+		source, _, _ := strings.Cut(f.FromFile, "#")
+		if source != "" && depot[filepath.Clean(f.ClientFile)] == source {
+			synced = append(synced, f)
+		} else {
+			mixed[f.ClientFile] = true
+		}
+	}
+	return synced, mixed, nil
+}
+
 // Info returns basic workspace/server information from p4 info.
 func (c *Client) Info() (WorkspaceInfo, error) {
 	out, err := c.runZtag("info")
@@ -1405,17 +1471,9 @@ func (c *Client) BrowserWorkspaceStatus(depotPath string) (haveFiles, depotDirs 
 	return haveFiles, depotDirs, missingFiles, nil
 }
 
-// BrowserWorkspaceFiles returns synced files in client syntax for tree searches.
-func (c *Client) BrowserWorkspaceFiles(wildcard string) ([]string, error) {
-	entries, err := c.workspaceHaveEntries(wildcard)
-	if err != nil {
-		return nil, err
-	}
-	var paths []string
-	for _, entry := range entries {
-		paths = append(paths, entry.ClientPath)
-	}
-	return paths, nil
+// BrowserWorkspaceFiles returns synced files for tree searches.
+func (c *Client) BrowserWorkspaceFiles(wildcard string) ([]WorkspaceEntry, error) {
+	return c.workspaceHaveEntries(wildcard)
 }
 
 func (c *Client) workspaceHaveEntries(wildcard string) ([]WorkspaceEntry, error) {

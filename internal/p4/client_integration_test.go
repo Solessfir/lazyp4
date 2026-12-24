@@ -159,9 +159,13 @@ func TestPerforceIntegration(t *testing.T) {
 			t.Fatalf("missing entries = %#v, error %v", missing, err)
 		}
 		run("sync", "-f", "//depot/old/...")
-		paths, err := c.BrowserWorkspaceFiles("//audit/...")
-		if err != nil || !contains(paths, "//audit/remapped/file with spaces.txt") {
-			t.Fatalf("search paths = %v, error %v", paths, err)
+		entries, err := c.BrowserWorkspaceFiles("//audit/...")
+		found := false
+		for _, e := range entries {
+			found = found || e.ClientPath == "//audit/remapped/file with spaces.txt" && e.DepotPath != "" && filepath.Clean(e.LocalPath) == mapped
+		}
+		if err != nil || !found {
+			t.Fatalf("search entries = %v, error %v", entries, err)
 		}
 	})
 	t.Run("browser handles excluded and special filenames", func(t *testing.T) {
@@ -407,6 +411,227 @@ func TestPerforceIntegration(t *testing.T) {
 		}
 	})
 
+	t.Run("undo restores reverted work and never overwrites newer work", func(t *testing.T) {
+		dir := filepath.Join(root, "undo")
+		read := func(path string) string {
+			t.Helper()
+			data, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			return string(data)
+		}
+		edited, removed, moved, added := filepath.Join(dir, "edited.txt"), filepath.Join(dir, "removed.txt"), filepath.Join(dir, "moved.txt"), filepath.Join(dir, "added.txt")
+		for _, path := range []string{edited, removed, moved} {
+			write(path, "base\n")
+			run("add", path)
+		}
+		run("submit", "-d", "undo fixture", dir+"/...")
+		number, err := c.CreateChange("feature")
+		if err != nil {
+			t.Fatal(err)
+		}
+		change := func(file string) string {
+			t.Helper()
+			open, err := c.openedChanges("")
+			if err != nil {
+				t.Fatal(err)
+			}
+			return open["//audit/undo/"+file]
+		}
+		noSnapshots := func() {
+			t.Helper()
+			if id, err := c.FindCLByDescription(UndoDescription); err != nil || id != "" {
+				t.Fatalf("snapshot %q left behind, error %v", id, err)
+			}
+		}
+
+		run("edit", "-c", number, edited)
+		write(edited, "work\n")
+		write(added, "new\n")
+		run("add", added)
+		run("delete", removed)
+		run("edit", moved)
+		run("move", moved, filepath.Join(dir, "renamed.txt"))
+		// Naming one half of a move has to bring the other half back too.
+		files := []string{"//audit/undo/edited.txt", "//audit/undo/added.txt", "//audit/undo/removed.txt", "//audit/undo/renamed.txt"}
+		shelf, origins, err := c.ShelveForUndo(files, "")
+		if err != nil || len(origins) != 5 {
+			t.Fatalf("snapshot: origins %v, error %v", origins, err)
+		}
+		if _, err := c.RevertCL(shelf, files); err != nil {
+			t.Fatal(err)
+		}
+		if read(edited) != "base\n" || change("moved.txt") != "" {
+			t.Fatal("snapshotted files were not reverted")
+		}
+		if err := c.RestoreUndo(shelf, origins); err != nil {
+			t.Fatal(err)
+		}
+		if read(edited) != "work\n" || read(added) != "new\n" || change("edited.txt") != number || change("added.txt") != "default" || change("removed.txt") != "default" || change("renamed.txt") != "default" || change("moved.txt") != "default" {
+			t.Fatal("undo did not restore every file to its changelist")
+		}
+		noSnapshots()
+
+		// A file that moved to another changelist after the user confirmed is not touched.
+		if _, _, err := c.ShelveForUndo([]string{"//audit/undo/edited.txt"}, "default"); err == nil || change("edited.txt") != number {
+			t.Fatalf("out-of-scope file was snapshotted, error %v", err)
+		}
+		noSnapshots()
+
+		// A failed revert puts files back.
+		shelf, origins, err = c.ShelveForUndo([]string{"//audit/undo/edited.txt"}, number)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := c.CancelUndo(shelf, origins); err != nil || change("edited.txt") != number || read(edited) != "work\n" {
+			t.Fatalf("cancelled snapshot lost the file's place, error %v", err)
+		}
+		noSnapshots()
+
+		// A revert that stopped halfway keeps the shelf, the only copy of the reverted part.
+		shelf, origins, err = c.ShelveForUndo([]string{"//audit/undo/edited.txt", "//audit/undo/added.txt"}, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := c.RevertCL(shelf, []string{"//audit/undo/edited.txt"}); err != nil {
+			t.Fatal(err)
+		}
+		if err := c.CancelUndo(shelf, origins); err == nil || change("added.txt") != "default" {
+			t.Fatalf("half-finished revert was not reported, error %v", err)
+		}
+		if shelved, err := c.shelvedFiles(shelf); err != nil || len(shelved) != 2 {
+			t.Fatalf("half-finished revert lost its shelf: %v, error %v", shelved, err)
+		}
+		run("revert", "-k", added)
+		if err := c.RestoreUndo(shelf, origins); err != nil || read(edited) != "work\n" {
+			t.Fatalf("could not recover the half-finished revert, error %v", err)
+		}
+		noSnapshots()
+
+		// Work done since the revert wins, and the shelf survives.
+		shelf, origins, err = c.ShelveForUndo([]string{"//audit/undo/edited.txt"}, number)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := c.RevertCL(shelf, []string{"//audit/undo/edited.txt"}); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chmod(edited, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		write(edited, "newer\n")
+		if err := c.RestoreUndo(shelf, origins); err == nil || read(edited) != "newer\n" {
+			t.Fatalf("undo overwrote newer work, error %v", err)
+		}
+		run("edit", edited)
+		if err := c.RestoreUndo(shelf, origins); err == nil || read(edited) != "newer\n" {
+			t.Fatalf("undo replaced a reopened file, error %v", err)
+		}
+		if shelved, err := c.shelvedFiles(shelf); err != nil || len(shelved) != 1 {
+			t.Fatalf("failed undo lost its shelf: %v, error %v", shelved, err)
+		}
+		if err := c.DiscardUndo(context.Background(), shelf); err != nil {
+			t.Fatal(err)
+		}
+		run("revert", dir+"/...")
+		run("change", "-d", number)
+	})
+	t.Run("undo keeps the shelf when the server refuses a file", func(t *testing.T) {
+		path := filepath.Join(root, "exclusive.bin")
+		write(path, "base\n")
+		run("add", "-t", "binary+l", path)
+		run("submit", "-d", "exclusive fixture", path)
+		run("edit", path)
+		write(path, "work\n")
+		file := "//audit/exclusive.bin"
+		shelf, origins, err := c.ShelveForUndo([]string{file}, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := c.RevertCL(shelf, []string{file}); err != nil {
+			t.Fatal(err)
+		}
+		other := &Client{Port: port, User: "audit", Workspace: "rival"}
+		if _, err := other.runWithStdin(fmt.Sprintf("Client: rival\nOwner: audit\nRoot: %s\nView:\n\t//depot/... //rival/...\n", filepath.Join(base, "rival")), "client", "-i"); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := other.run("sync", "//depot/exclusive.bin"); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := other.run("edit", "//depot/exclusive.bin"); err != nil {
+			t.Fatal(err)
+		}
+		if err := c.RestoreUndo(shelf, origins); err == nil {
+			t.Fatal("undo claimed to restore a file locked by someone else")
+		}
+		if shelved, err := c.shelvedFiles(shelf); err != nil || len(shelved) != 1 {
+			t.Fatalf("refused undo lost its shelf: %v, error %v", shelved, err)
+		}
+		if _, err := other.run("revert", "//depot/exclusive.bin"); err != nil {
+			t.Fatal(err)
+		}
+		if err := c.RestoreUndo(shelf, origins); err != nil {
+			t.Fatal(err)
+		}
+		if data, err := os.ReadFile(path); err != nil || string(data) != "work\n" {
+			t.Fatalf("restored content %q, error %v", data, err)
+		}
+		run("lock", path)
+		if d, err := c.FileDetails("//depot/exclusive.bin"); err != nil || !d.OurLock {
+			t.Fatalf("own lock is not reported: %+v, error %v", d, err)
+		}
+		run("revert", path)
+	})
+	t.Run("merging after a sync leaves integrations alone", func(t *testing.T) {
+		dir := filepath.Join(root, "merge")
+		synced, source, target := filepath.Join(dir, "synced.txt"), filepath.Join(dir, "source.txt"), filepath.Join(dir, "target.txt")
+		write(synced, "one\n")
+		write(source, "one\n")
+		run("add", synced, source)
+		run("submit", "-d", "merge fixture", dir+"/...")
+		run("integrate", source, target)
+		run("submit", "-d", "branch", dir+"/...")
+		run("edit", source, synced)
+		write(source, "two\n")
+		write(synced, "two\n")
+		run("submit", "-d", "second", dir+"/...")
+		run("integrate", source, target)
+		run("sync", synced+"#1")
+		run("edit", synced)
+		run("sync", synced)
+		merged, remaining, err := c.MergeSynced("")
+		if err != nil || merged != 1 || len(remaining) != 0 {
+			t.Fatalf("merged %d, remaining %v, error %v", merged, remaining, err)
+		}
+		if left, err := c.ResolveList(""); err != nil || len(left) != 1 || filepath.Base(left[0].ClientFile) != "target.txt" {
+			t.Fatalf("integration was resolved without the user: %v, error %v", left, err)
+		}
+		run("revert", dir+"/...")
+
+		// One file with both kinds of resolve is left to the user entirely.
+		run("integrate", source, target)
+		run("resolve", "-at", target)
+		run("submit", "-d", "take source", dir+"/...")
+		run("edit", source)
+		write(source, "three\n")
+		run("submit", "-d", "third", dir+"/...")
+		run("sync", target+"#1")
+		run("edit", target)
+		run("integrate", source, target)
+		run("sync", target)
+		before, err := c.ResolveList("")
+		if err != nil || len(before) != 2 {
+			t.Fatalf("mixed fixture has resolves %v, error %v", before, err)
+		}
+		if merged, remaining, err := c.MergeSynced(""); err != nil || merged != 0 || len(remaining) != 1 {
+			t.Fatalf("mixed file: merged %d, remaining %v, error %v", merged, remaining, err)
+		}
+		if after, err := c.ResolveList(""); err != nil || len(after) != 2 {
+			t.Fatalf("mixed file was resolved: %v, error %v", after, err)
+		}
+		run("revert", dir+"/...")
+	})
 	t.Run("selected shelving preserves unselected files", func(t *testing.T) {
 		cl, err := c.CreateChange("selected shelf")
 		if err != nil {

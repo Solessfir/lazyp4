@@ -54,8 +54,9 @@ func (c *Client) FileDetails(depotFile string) (FileDetails, error) {
 	}
 	d.HaveRev, d.HeadRev = r["haveRev"], r["headRev"]
 	d.HeadAction, d.HeadChange = r["headAction"], r["headChange"]
-	d.OtherLock = r["otherLock"] != ""
-	d.OurLock = r["ourLock"] != ""
+	// These fields are present without a value when the file is locked.
+	_, d.OtherLock = r["otherLock"]
+	_, d.OurLock = r["ourLock"]
 	for i := 0; ; i++ {
 		who, ok := r[fmt.Sprintf("otherOpen%d", i)]
 		if !ok {

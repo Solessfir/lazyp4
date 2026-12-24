@@ -27,6 +27,8 @@ func unwrapActivityResult(msg tea.Msg) tea.Msg {
 		return unwrapActivityResult(m())
 	case activityDoneMsg:
 		return unwrapActivityResult(m.msg)
+	case guardedDoneMsg:
+		return unwrapActivityResult(m.msg)
 	case spinner.TickMsg:
 		return nil
 	case tea.BatchMsg:
@@ -314,7 +316,7 @@ func TestFileActionCompletionReportsActualCommand(t *testing.T) {
 	for _, op := range []string{"edit", "reconcile"} {
 		for _, err := range []error{nil, fmt.Errorf("file action failed")} {
 			a := New(&p4.Client{}, 0, "", true)
-			a.cmdLog.SetWidth(120)
+			a.cmdLog.SetSize(120, 6)
 			a.Update(fileActionDoneMsg{op: op, path: "/workspace/file.txt", err: err})
 			if !strings.HasPrefix(a.status, op+" ") || !strings.Contains(a.cmdLog.View(), "p4 "+op+" /workspace/file.txt") {
 				t.Fatalf("%s reported a different operation: status %q, log %q", op, a.status, a.cmdLog.View())
@@ -486,7 +488,8 @@ func TestModalsPreserveAsyncMessages(t *testing.T) {
 			}
 			a.opRunning, a.opName = true, "Syncing"
 			a.Update(opEndMsg{id: a.opID})
-			if a.opRunning {
+			// A finished sync goes on to merge in the background.
+			if a.opRunning && a.opName == "Syncing" {
 				t.Fatal("modal swallowed operation completion")
 			}
 			active := a.active
@@ -529,7 +532,7 @@ func TestObsoleteResponsesCannotReplaceSelection(t *testing.T) {
 		t.Fatal("obsolete diff replaced current request")
 	}
 	a.browserEpoch++
-	a.Update(browserSearchDoneMsg{epoch: a.browserEpoch - 1, files: []string{"//depot/obsolete"}})
+	a.Update(browserSearchDoneMsg{epoch: a.browserEpoch - 1, files: []p4.WorkspaceEntry{{ClientPath: "//depot/obsolete"}}})
 }
 
 func TestEmptyPendingSelectionInvalidatesDetails(t *testing.T) {

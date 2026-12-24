@@ -65,7 +65,7 @@ func main() {
 	signal.Notify(hangup, syscall.SIGHUP)
 	go func() {
 		<-hangup
-		prog.Quit()
+		prog.Send(ui.QuitMsg{})
 	}()
 	_, err = prog.Run()
 	app.DiscardUndoSnapshots()

@@ -31,12 +31,8 @@ func (a *App) cmdToggleFile() tea.Cmd {
 		return nil
 	}
 	if sel.IsDir {
-		local := a.browserLocalPath()
-		if local == "" {
-			return nil
-		}
 		a.status = "Reconciling..."
-		return a.cmdReconcile(local)
+		return a.cmdReconcile(a.browserLocalTarget())
 	}
 	if a.toggling {
 		return nil
@@ -129,6 +125,7 @@ func (a *App) handleToggleDone(m toggleDoneMsg) (tea.Model, tea.Cmd) {
 }
 
 func (a *App) cmdCloseKeepingFile(clientFile string) tea.Cmd {
+	a.toggling = true
 	client := *a.client
 	sourceCLs := a.sourceCLsForClientFiles([]string{clientFile})
 	msg := toggleDoneMsg{clientFile: clientFile, name: pathBase(clientFile), command: "p4 revert -k", result: "closed, changes kept on disk"}

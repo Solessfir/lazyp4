@@ -290,6 +290,31 @@ func (p *FileListPane) SelectedFile() *p4.OpenedFile {
 	return &p.changelists[r.clIndex].Files[r.fileIndex]
 }
 
+// SelectedRowFiles returns the files the row under the cursor stands for: a file,
+// everything under a folder, or a whole changelist.
+func (p *FileListPane) SelectedRowFiles() []p4.OpenedFile {
+	cur := p.activeCursor()
+	if cur < 0 || cur >= len(p.rows) {
+		return nil
+	}
+	r := p.rows[cur]
+	files := p.changelists[r.clIndex].Files
+	switch r.kind {
+	case rowKindFile:
+		return files[r.fileIndex : r.fileIndex+1]
+	case rowKindDir:
+		var out []p4.OpenedFile
+		prefix := strings.TrimPrefix(r.dirKey, p.changelists[r.clIndex].ID+":") + "/"
+		for _, f := range files {
+			if strings.HasPrefix(depotRelPath(f.DepotFile), prefix) {
+				out = append(out, f)
+			}
+		}
+		return out
+	}
+	return files
+}
+
 // MarkedFiles returns all files the user has marked for partial submit.
 func (p *FileListPane) MarkedFiles() []p4.OpenedFile {
 	var out []p4.OpenedFile
@@ -956,7 +981,7 @@ func (p *FileListPane) renderLines(innerW, innerH int) string {
 	}
 
 	if showFilterBar {
-		filterBar := styleFilterBar.Render("/ " + p.filter)
+		filterBar := styleFilterBar.Render(ansi.Truncate("/ "+p.filter, cursorW, "…"))
 		if sb.Len() > 0 {
 			sb.WriteByte('\n')
 		}

@@ -60,7 +60,7 @@ func TestFiltersAcceptPastedTextLiterally(t *testing.T) {
 	t.Run("browser", func(t *testing.T) {
 		p := NewBrowserPane()
 		p.SetRoots("//depot", "//workspace")
-		p.LoadSearchIndex([]string{"//workspace/jkbeta.txt"})
+		p.LoadSearchIndex([]p4.WorkspaceEntry{{ClientPath: "//workspace/jkbeta.txt"}})
 		p.Update(tea.KeyPressMsg{Code: '/', Text: "/"})
 		p.Update(msg)
 		if p.filter != "jkbeta" || !p.filterMode || len(p.filteredRows()) != 1 {

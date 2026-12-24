@@ -1,7 +1,10 @@
 package ui
 
 import (
+	"context"
+	"errors"
 	"fmt"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -21,6 +24,7 @@ type undoEntry struct {
 
 type undoDoneMsg struct {
 	label string
+	shelf string
 	err   error
 }
 
@@ -41,22 +45,26 @@ func (a *App) originsFor(clientFiles []string) map[string]p4.OriginCL {
 	return origins
 }
 
-// snapshotForUndo shelves files into an undo changelist and returns it, or ""
-// when snapshotting failed and the files were put back where they were.
-func snapshotForUndo(client p4.Client, clientFiles []string, origins map[string]p4.OriginCL) string {
-	// Without every file's origin, undo could not put them back where they were.
-	if len(clientFiles) == 0 || len(origins) != len(clientFiles) {
-		return ""
+// revertWithUndo snapshots files and then reverts them within the given changelist,
+// or wherever they are open when it is empty. Files that cannot be snapshotted are
+// still reverted, and the returned note says why that cannot be undone.
+func revertWithUndo(client p4.Client, clientFiles []string, clID string, revert func(scope string, files []string) error) (undo *undoEntry, note string, err error) {
+	shelf, origins, err := client.ShelveForUndo(clientFiles, clID)
+	if err != nil {
+		if shelf != "" {
+			return nil, "", fmt.Errorf("files are in CL %s: %w", shelf, err)
+		}
+		return nil, "no undo: " + err.Error(), revert(clID, clientFiles)
 	}
-	shelf, err := client.ShelveForUndo(clientFiles)
-	if err == nil {
-		return shelf
+	// Includes the other half of moved files, which cannot be reverted alone.
+	files := make([]string, 0, len(origins))
+	for file := range origins {
+		files = append(files, file)
 	}
-	if shelf != "" {
-		_ = client.ReopenToOrigins(origins)
-		_ = client.DeleteChange(shelf)
+	if err := revert(shelf, files); err != nil {
+		return nil, "", errors.Join(err, client.CancelUndo(shelf, origins))
 	}
-	return ""
+	return &undoEntry{label: "revert of " + pluralFiles(len(clientFiles)), shelf: shelf, origins: origins}, "", nil
 }
 
 func (a *App) pushUndo(e undoEntry) {
@@ -66,7 +74,7 @@ func (a *App) pushUndo(e undoEntry) {
 		a.undo = a.undo[1:]
 		if dropped.shelf != "" {
 			client := *a.client
-			go func() { _ = client.DiscardUndo(dropped.shelf) }()
+			go func() { _ = client.DiscardUndo(context.Background(), dropped.shelf) }()
 		}
 	}
 }
@@ -83,7 +91,7 @@ func (a *App) cmdUndo() tea.Cmd {
 	e := a.undo[len(a.undo)-1]
 	a.undo = a.undo[:len(a.undo)-1]
 	client := *a.client
-	return a.withActivity("Undoing", func() tea.Msg {
+	return a.guarded("Undoing", func() tea.Msg {
 		var err error
 		if e.shelf != "" {
 			err = client.RestoreUndo(e.shelf, e.origins)
@@ -93,26 +101,38 @@ func (a *App) cmdUndo() tea.Cmd {
 		if err == nil && e.createdCL != "" {
 			_ = client.DeleteChange(e.createdCL)
 		}
-		return undoDoneMsg{label: e.label, err: err}
+		return undoDoneMsg{label: e.label, shelf: e.shelf, err: err}
 	})
 }
 
 func (a *App) handleUndoDone(m undoDoneMsg) (tea.Model, tea.Cmd) {
-	if m.err != nil {
-		a.status = "undo failed: " + m.err.Error()
-		a.cmdLog.Add("undo "+m.label, "error: "+m.err.Error())
-	} else {
+	if m.err == nil {
 		a.status = "Undid " + m.label
 		a.cmdLog.Add("undo "+m.label, "done")
+		return a, a.refresh()
 	}
-	return a, a.refresh()
+	a.status = "undo failed: " + m.err.Error()
+	if m.shelf != "" {
+		// No longer an undo step, so it shows up in Shelved and is not deleted on exit.
+		a.status += " - your changes are in Shelved, CL " + m.shelf
+	}
+	a.cmdLog.Add("undo "+m.label, "error: "+m.err.Error())
+	return a, tea.Batch(a.refresh(), a.cmdLoadShelved())
 }
+
+// undoCleanupTimeout bounds how long quitting waits for a server that stopped answering.
+const undoCleanupTimeout = 10 * time.Second
 
 // DiscardUndoSnapshots deletes the undo shelves this session created. Call on exit.
 func (a *App) DiscardUndoSnapshots() {
+	if a.offlineMode {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), undoCleanupTimeout)
+	defer cancel()
 	for _, e := range a.undo {
 		if e.shelf != "" {
-			_ = a.client.DiscardUndo(e.shelf)
+			_ = a.client.DiscardUndo(ctx, e.shelf)
 		}
 	}
 	a.undo = nil
@@ -126,13 +146,6 @@ func plural(n int, noun string) string {
 		return "1 " + noun
 	}
 	return fmt.Sprintf("%d %ss", n, noun)
-}
-
-func revertUndo(shelf string, origins map[string]p4.OriginCL, n int) *undoEntry {
-	if shelf == "" {
-		return nil
-	}
-	return &undoEntry{label: "revert of " + pluralFiles(n), shelf: shelf, origins: origins}
 }
 
 // withoutUndoShelves hides this session's undo snapshots. Snapshots left by an

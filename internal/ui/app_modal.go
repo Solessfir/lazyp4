@@ -73,6 +73,9 @@ func (a *App) modalHotkeys() string {
 		}
 		return "Integrate: <enter> | Close/Cancel: <esc>"
 	case a.streamSwitch != nil:
+		if !a.streamSwitch.switching {
+			return "Shelve and switch: <enter> | Carry over: r | Close/Cancel: <esc>"
+		}
 		return "Switching workspace"
 	case a.checkout != nil:
 		if a.checkout.hasFiles {

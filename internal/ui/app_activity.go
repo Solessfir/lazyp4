@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"strings"
 	"time"
 
 	"charm.land/bubbles/v2/spinner"
@@ -33,6 +34,45 @@ func newActivityState() activityState {
 	}
 }
 
+// guardedDoneMsg ends an operation started with guarded.
+type guardedDoneMsg struct {
+	id  uint64
+	msg tea.Msg
+}
+
+// guarded runs a short command that changes files or changelists as the current
+// operation, so nothing else that changes them can start before it is done.
+func (a *App) guarded(name string, run func() tea.Msg) tea.Cmd {
+	if a.opRunning {
+		a.status = a.opName + " in progress"
+		return nil
+	}
+	a.opRunning, a.opQuiet, a.opName = true, true, name
+	a.opTotal, a.opDone = 0, 0
+	a.opID++
+	id := a.opID
+	return a.withActivity(name, func() tea.Msg {
+		return guardedDoneMsg{id: id, msg: run()}
+	})
+}
+
+// QuitMsg asks lazyp4 to quit once the running change is finished.
+type QuitMsg struct{}
+
+// quit stops the app, letting a running revert or undo finish first because
+// stopping halfway would leave files in a snapshot changelist. Asking twice quits at once.
+func (a *App) quit() tea.Cmd {
+	if a.opRunning && a.opQuiet && !a.quitting {
+		a.quitting = true
+		a.status = "Finishing " + strings.ToLower(a.opName) + " before quitting..."
+		return nil
+	}
+	if a.opCancel != nil {
+		a.opCancel()
+	}
+	return tea.Quit
+}
+
 type activityDoneMsg struct {
 	id  uint64
 	msg tea.Msg
@@ -54,7 +94,14 @@ func (a *App) updateActivity(msg tea.Msg) (tea.Msg, tea.Cmd, bool) {
 	switch m := msg.(type) {
 	case activityDoneMsg:
 		delete(a.activity.pending, m.id)
-		return m.msg, nil, false
+		guarded, ok := m.msg.(guardedDoneMsg)
+		if !ok {
+			return m.msg, nil, false
+		}
+		if guarded.id == a.opID {
+			a.opRunning, a.opQuiet = false, false
+		}
+		return guarded.msg, nil, false
 	case spinner.TickMsg:
 		if m.ID > 0 && m.ID != a.activity.spinner.ID() {
 			return nil, nil, true
@@ -94,7 +141,7 @@ func (a *App) activityLabel() string {
 // visibleActivity is the label to show: a guarded operation at once, background
 // work only when it is taking a while. The spinner tick redraws once it is due.
 func (a *App) visibleActivity(include func(label string) bool) string {
-	if a.opRunning && include(a.opName) {
+	if a.opRunning && !a.opQuiet && include(a.opName) {
 		return a.opName
 	}
 	var latest uint64

@@ -7,7 +7,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
-// CmdLogHeight is the fixed outer height of the log pane.
+// CmdLogHeight is the outer height the log pane normally gets.
 const CmdLogHeight = 6 // top border + 4 content lines + bottom border
 
 const cmdLogMaxEntries = 100
@@ -23,17 +23,22 @@ type CmdLogPane struct {
 	viewport viewport.Model
 	focused  bool
 	width    int
+	height   int
 }
 
 func NewCmdLogPane() *CmdLogPane {
 	vp := newViewport(viewport.WithWidth(80), viewport.WithHeight(CmdLogHeight-2))
-	return &CmdLogPane{viewport: vp}
+	return &CmdLogPane{viewport: vp, height: CmdLogHeight}
 }
 
-func (p *CmdLogPane) SetWidth(w int) {
-	p.width = w
+func (p *CmdLogPane) SetSize(w, h int) {
+	p.width, p.height = w, h
+	p.viewport.SetHeight(max(1, h-2))
 	p.viewport.SetWidth(w - 2)
 	p.rebuildContent()
+	if !p.focused {
+		p.viewport.GotoBottom()
+	}
 }
 
 func (p *CmdLogPane) SetFocused(f bool) { p.focused = f }
@@ -81,6 +86,6 @@ func (p *CmdLogPane) View() string {
 	if innerW < 1 {
 		innerW = 1
 	}
-	rendered := styleBlurBorder.Width(innerW + 2).Height(CmdLogHeight).Render(p.viewport.View())
+	rendered := styleBlurBorder.Width(innerW + 2).Height(max(3, p.height)).Render(p.viewport.View())
 	return injectTitle(rendered, "", "Log", p.width, false)
 }
