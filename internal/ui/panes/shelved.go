@@ -6,6 +6,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/solessfir/lazyp4/internal/p4"
 )
@@ -205,6 +206,7 @@ func (p *ShelvedPane) View() string {
 					styledIconPrefix(iconForFile(name), onRow(lipgloss.NewStyle(), rowStyle)) +
 					fileStyle.Render(name)
 			}
+			line = ansi.Truncate(line, innerW, "…")
 			if i == p.cursor {
 				line = cursorStyle(p.focused).Width(innerW).Render(line)
 			}

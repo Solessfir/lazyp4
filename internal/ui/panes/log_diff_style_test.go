@@ -57,12 +57,12 @@ func TestHistoryCompactRowsAndSelectedMetadata(t *testing.T) {
 	}
 }
 
-func TestHistoryAuthorColorsMatchLazygit(t *testing.T) {
+func TestHistoryAuthorColorsAreStableAndDistinct(t *testing.T) {
 	want := map[string]string{
-		"solessfir": "#efe83b",
-		"Jane Doe":  "#502ed7",
-		"张伟":        "#b6dd1b",
-		"bob":       "#f813e1",
+		"solessfir": "#d8d693",
+		"Jane Doe":  "#9b8fce",
+		"张伟":        "#c2d087",
+		"bob":       "#d986d0",
 	}
 	seen := map[color.Color]string{}
 	for author, hex := range want {

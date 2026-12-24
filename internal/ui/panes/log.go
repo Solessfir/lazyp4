@@ -331,6 +331,8 @@ func shortAuthor(author string) string {
 	return author + strings.Repeat(" ", max(0, 2-ansi.StringWidth(author)))
 }
 
+// authorColor gives each author the same hue lazygit would, in softer shades
+// that sit next to a muted terminal palette.
 func authorColor(author string) color.Color {
 	hash := md5.Sum([]byte(author))
 	fraction := func(bytes []byte) float64 {
@@ -340,7 +342,7 @@ func authorColor(author string) color.Color {
 		}
 		return float64(sum%100) / 100
 	}
-	c := colorful.Hsl(fraction(hash[0:4])*360, 0.6+0.4*fraction(hash[4:8]), 0.4+0.2*fraction(hash[8:12]))
+	c := colorful.Hsl(fraction(hash[0:4])*360, 0.35+0.2*fraction(hash[4:8]), 0.64+0.08*fraction(hash[8:12]))
 	return lipgloss.Color(fmt.Sprintf("#%02x%02x%02x", uint8(c.R*255), uint8(c.G*255), uint8(c.B*255)))
 }
 

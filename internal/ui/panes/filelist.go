@@ -8,6 +8,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/solessfir/lazyp4/internal/p4"
 )
@@ -892,15 +893,15 @@ func (p *FileListPane) renderLines(innerW, innerH int) string {
 		switch r.kind {
 		case rowKindHeader:
 			cl := p.changelists[r.clIndex]
+			count := "  (1 file)"
+			if len(cl.Files) != 1 {
+				count = fmt.Sprintf("  (%d files)", len(cl.Files))
+			}
 			label := fmt.Sprintf("CL %s", cl.ID)
-			if cl.Description != "" {
-				label += "  " + cl.Description
+			if desc, _, _ := strings.Cut(cl.Description, "\n"); desc != "" {
+				label += "  " + desc
 			}
-			if len(cl.Files) == 1 {
-				label += "  (1 file)"
-			} else {
-				label += fmt.Sprintf("  (%d files)", len(cl.Files))
-			}
+			label = ansi.Truncate(label, max(0, cursorW-ansi.StringWidth(count)), "…") + count
 			line = styleHeader.Render(label)
 
 		case rowKindDir:
@@ -943,6 +944,8 @@ func (p *FileListPane) renderLines(innerW, innerH int) string {
 			line = onRow(nameStyle, rowStyle).Render(indent+marker) + onRow(tagStyle, rowStyle).Render(actionTag) + icon + onRow(nameStyle, rowStyle).Render(name)
 		}
 
+		// A wrapped row would push the bottom border out of the pane.
+		line = ansi.Truncate(line, cursorW, "…")
 		if pos == activeCur {
 			line = cursorStyle(p.focused).Width(cursorW).Render(line)
 		}
