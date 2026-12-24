@@ -99,7 +99,7 @@ func TestActivityOperationLabelTakesPriorityWithoutChangingGuards(t *testing.T) 
 	if a.activityLabel() != "Submitting" || !strings.Contains(a.activityView(), "Submitting") {
 		t.Fatal("guarded operation did not take display priority")
 	}
-	a.activity.pending = make(map[uint64]string)
+	a.activity.pending = make(map[uint64]activity)
 	start := a.cmdActivityTick()
 	if start == nil {
 		t.Fatal("guarded operation without a leaf activity did not animate")
@@ -115,10 +115,33 @@ func TestActivityOperationLabelTakesPriorityWithoutChangingGuards(t *testing.T) 
 	}
 }
 
+// ageActivities makes pending work old enough to be shown.
+func ageActivities(a *App) {
+	for id, pending := range a.activity.pending {
+		pending.started = pending.started.Add(-activityDelay)
+		a.activity.pending[id] = pending
+	}
+}
+
+func TestQuickActivityDoesNotFlashInFooter(t *testing.T) {
+	a := New(&p4.Client{}, 0, "", false)
+	a.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
+	idle := a.renderHotkeys()
+	a.withActivity("Loading diff", func() tea.Msg { return statusMsg{} })
+	if a.renderHotkeys() != idle {
+		t.Fatal("quick activity changed the hotkey bar")
+	}
+	ageActivities(a)
+	if !strings.Contains(ansi.Strip(a.renderHotkeys()), "Loading diff") {
+		t.Fatal("slow activity is not shown")
+	}
+}
+
 func TestActivityFooterShowsActionUntilCompletion(t *testing.T) {
 	a := New(&p4.Client{}, 0, "", false)
 	a.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
 	done := a.withActivity("Reconciling", func() tea.Msg { return statusMsg{text: "reconcile complete"} })
+	ageActivities(a)
 	footer := ansi.Strip(a.renderHotkeys())
 	if !strings.HasPrefix(footer, " Reconciling ●∙∙") || lipgloss.Width(footer) > a.width {
 		t.Fatalf("action indicator is missing or exceeds footer width: %q", footer)
@@ -157,6 +180,7 @@ func TestActivityContinuesThroughModalResizeAndStopsWhenIdle(t *testing.T) {
 	confirmation := &confirmModal{kind: confirmKindRevert, files: []string{"//workspace/selected.txt"}}
 	a.confirm = confirmation
 	done := a.withActivity("Loading", func() tea.Msg { return statusMsg{text: "load complete"} })
+	ageActivities(a)
 	start := a.cmdActivityTick()
 	a.Update(tea.WindowSizeMsg{Width: 44, Height: 18})
 	before := a.activity.spinner.View()

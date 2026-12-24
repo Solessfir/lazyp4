@@ -7,9 +7,18 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
+// activityDelay keeps quick background work, such as loading a diff, from
+// flashing an indicator that shifts the hotkey bar.
+const activityDelay = 300 * time.Millisecond
+
+type activity struct {
+	label   string
+	started time.Time
+}
+
 type activityState struct {
 	spinner spinner.Model
-	pending map[uint64]string
+	pending map[uint64]activity
 	nextID  uint64
 	ticking bool
 }
@@ -20,7 +29,7 @@ func newActivityState() activityState {
 			Frames: []string{"●∙∙", "∙●∙", "∙∙●", "∙●∙"},
 			FPS:    180 * time.Millisecond,
 		})),
-		pending: make(map[uint64]string),
+		pending: make(map[uint64]activity),
 	}
 }
 
@@ -35,7 +44,7 @@ func (a *App) withActivity(label string, cmd tea.Cmd) tea.Cmd {
 	}
 	a.activity.nextID++
 	id := a.activity.nextID
-	a.activity.pending[id] = label
+	a.activity.pending[id] = activity{label: label, started: time.Now()}
 	return func() tea.Msg {
 		return activityDoneMsg{id: id, msg: cmd()}
 	}
@@ -79,11 +88,27 @@ func (a *App) activityLabel() string {
 			latest = id
 		}
 	}
-	return a.activity.pending[latest]
+	return a.activity.pending[latest].label
+}
+
+// visibleActivity is the label to show: a guarded operation at once, background
+// work only when it is taking a while. The spinner tick redraws once it is due.
+func (a *App) visibleActivity(include func(label string) bool) string {
+	if a.opRunning && include(a.opName) {
+		return a.opName
+	}
+	var latest uint64
+	label := ""
+	for id, pending := range a.activity.pending {
+		if id > latest && time.Since(pending.started) >= activityDelay && include(pending.label) {
+			latest, label = id, pending.label
+		}
+	}
+	return label
 }
 
 func (a *App) activityView() string {
-	label := a.activityLabel()
+	label := a.visibleActivity(func(string) bool { return true })
 	if label == "" {
 		return ""
 	}
@@ -98,17 +123,7 @@ func (a *App) streamActivityView() string {
 		}
 		return false
 	}
-	label := ""
-	if a.opRunning && streamAction(a.opName) {
-		label = a.opName
-	} else {
-		var latest uint64
-		for id, pending := range a.activity.pending {
-			if id > latest && streamAction(pending) {
-				latest, label = id, pending
-			}
-		}
-	}
+	label := a.visibleActivity(streamAction)
 	if label == "" {
 		return ""
 	}

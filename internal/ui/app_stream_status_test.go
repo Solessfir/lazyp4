@@ -13,6 +13,7 @@ func TestStreamActivitySurvivesBackgroundLoadsAndStopsOnCompletion(t *testing.T)
 	a := New(&p4.Client{}, 0, "", false)
 	pull := a.withActivity("Pulling", func() tea.Msg { return statusMsg{text: "Done"} })
 	background := a.withActivity("Loading browser", func() tea.Msg { return statusMsg{} })
+	ageActivities(a)
 	before := a.streamActivityView()
 	if !strings.Contains(before, "Pulling") {
 		t.Fatalf("background load hid stream action: %q", before)

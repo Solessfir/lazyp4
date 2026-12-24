@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"image/color"
 	"os"
+	"os/signal"
+	"syscall"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -58,6 +60,13 @@ func main() {
 	app.SetPendingRight(cfg.UI.PendingPosition == "right")
 	app.SetConfigPath(config.Path())
 	prog := tea.NewProgram(app)
+	// Closing the terminal window sends SIGHUP, which would kill the process before undo shelves are deleted.
+	hangup := make(chan os.Signal, 1)
+	signal.Notify(hangup, syscall.SIGHUP)
+	go func() {
+		<-hangup
+		prog.Quit()
+	}()
 	_, err = prog.Run()
 	app.DiscardUndoSnapshots()
 	if err != nil {
