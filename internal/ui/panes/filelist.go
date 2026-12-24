@@ -912,28 +912,18 @@ func (p *FileListPane) renderLines(innerW, innerH int) string {
 			if p.marked[f.DepotFile] {
 				marker = "* "
 			}
-			prefix := indent + marker + actionTag
-			var fileStyle lipgloss.Style
-			switch f.Action {
-			case p4.ActionEdit:
-				if f.HasChanges {
-					fileStyle = styleFileEdit // yellow — has local changes
-				} else {
-					fileStyle = styleFileCheckedOut // default — checked out, unchanged
-				}
-			case p4.ActionAdd:
-				fileStyle = styleFileAdd
-			case p4.ActionDelete:
-				fileStyle = styleFileDelete
-			default:
-				fileStyle = styleFileOther
+			// An edit with no local changes yet gets a dim letter, so files that
+			// will be reverted as unchanged on submit stand out.
+			tagStyle := letterStyle(actionLetter(f))
+			if f.Action == p4.ActionEdit && !f.HasChanges && !f.NeedsResolve {
+				tagStyle = styleFileCheckedOut.Faint(true)
 			}
+			nameStyle := styleFileOther
 			if p.marked[f.DepotFile] {
-				fileStyle = styleMarked
+				tagStyle, nameStyle = styleMarked, styleMarked
 			}
-			fileStyle = onRow(fileStyle, rowStyle)
 			icon := styledIconPrefix(iconForFile(name), onRow(lipgloss.NewStyle(), rowStyle))
-			line = fileStyle.Render(prefix) + icon + fileStyle.Render(name)
+			line = onRow(nameStyle, rowStyle).Render(indent+marker) + onRow(tagStyle, rowStyle).Render(actionTag) + icon + onRow(nameStyle, rowStyle).Render(name)
 		}
 
 		if pos == activeCur {

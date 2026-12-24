@@ -72,9 +72,25 @@ var (
 	styleStatusStream, styleStatusOffline                 lipgloss.Style
 )
 
+// letterStyle colors an action letter: M edit, A add, D delete, U needs resolve.
+func letterStyle(letter string) lipgloss.Style {
+	switch letter {
+	case "M":
+		return styleFileEdit
+	case "A":
+		return styleFileAdd
+	case "D":
+		return styleFileDelete
+	case "U":
+		return styleConflict
+	}
+	return fg(theme.Info)
+}
+
+func fg(c color.Color) lipgloss.Style { return lipgloss.NewStyle().Foreground(c) }
+
 func buildStyles() {
 	p := theme
-	fg := func(c color.Color) lipgloss.Style { return lipgloss.NewStyle().Foreground(c) }
 
 	styleFilterBar = fg(p.Filter)
 
@@ -84,13 +100,14 @@ func buildStyles() {
 	styleFileAdd = fg(p.Add)
 	styleFileDelete = fg(p.Delete)
 	styleFileOther = lipgloss.NewStyle()
-	styleDir = fg(p.Accent).Bold(true)
+	// Like lazygit, names keep the default color and only status letters are colored.
+	styleDir = lipgloss.NewStyle()
 	styleMarked = fg(p.Marked).Bold(true)
 	styleCursor = lipgloss.NewStyle().Background(p.CursorBg).Bold(true)
 	styleFocusBorder = lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(p.Accent)
 	styleBlurBorder = lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(p.Border)
 
-	styleBrowserDir = fg(p.Accent).Bold(true)
+	styleBrowserDir = lipgloss.NewStyle()
 	styleBrowserWsFile = lipgloss.NewStyle()
 	styleBrowserDepotFile = fg(p.Accent)
 	styleBrowserLoading = lipgloss.NewStyle().Faint(true)

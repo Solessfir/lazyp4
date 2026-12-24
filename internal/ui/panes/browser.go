@@ -468,7 +468,7 @@ func (p *BrowserPane) openedIndicator(node *browserNode) (string, lipgloss.Style
 	case node.openedByMe && node.openedByOthers:
 		return letter + " ", styleOpenBoth
 	case node.openedByMe:
-		return letter + " ", styleOpenMe
+		return letter + " ", letterStyle(letter)
 	case node.openedByOthers:
 		return "● ", styleOpenOther
 	}
