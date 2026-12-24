@@ -25,7 +25,7 @@ func (a *App) renderModalBox(title, body string) string {
 		lines[maxLines-1] = ansi.Truncate(lines[maxLines-1], bodyWidth-1, "") + "…"
 	}
 	box := lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).
-		BorderForeground(lipgloss.Color("4")).Padding(0, 1).Width(width)
+		BorderForeground(panes.Theme().Accent).Padding(0, 1).Width(width)
 	rendered := box.Render(strings.Join(lines, "\n"))
 	return panes.InjectTitle(rendered, "", title, width, true)
 }

@@ -55,44 +55,6 @@ type FileListPane struct {
 	filteredIdxs []int // indices into p.rows that match current filter
 }
 
-// Styles.
-var (
-	styleHeader = lipgloss.NewStyle().
-			Bold(true).
-			Foreground(lipgloss.Color("12"))
-
-	styleFileEdit = lipgloss.NewStyle().
-			Foreground(lipgloss.Color("3")) // yellow — edit with actual changes
-
-	styleFileCheckedOut = lipgloss.NewStyle() // default — edit with no local changes
-
-	styleFileAdd = lipgloss.NewStyle().
-			Foreground(lipgloss.Color("2")) // green
-
-	styleFileDelete = lipgloss.NewStyle().
-			Foreground(lipgloss.Color("1")) // red
-
-	styleFileOther = lipgloss.NewStyle()
-
-	styleDir = lipgloss.NewStyle().
-			Foreground(lipgloss.Color("4")).Bold(true)
-
-	styleMarked = lipgloss.NewStyle().
-			Foreground(lipgloss.Color("10")).Bold(true) // bright green
-
-	styleCursor = lipgloss.NewStyle().
-			Background(selectedLineBgColor).
-			Bold(true)
-
-	styleFocusBorder = lipgloss.NewStyle().
-				Border(lipgloss.RoundedBorder()).
-				BorderForeground(lipgloss.Color("4"))
-
-	styleBlurBorder = lipgloss.NewStyle().
-			Border(lipgloss.RoundedBorder()).
-			BorderForeground(inactiveBorderColor)
-)
-
 // NewFileListPane creates an empty pane in tree view mode.
 func NewFileListPane() *FileListPane {
 	return &FileListPane{

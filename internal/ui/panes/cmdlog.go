@@ -5,18 +5,12 @@ import (
 
 	"charm.land/bubbles/v2/viewport"
 	tea "charm.land/bubbletea/v2"
-	"charm.land/lipgloss/v2"
 )
 
 // CmdLogHeight is the fixed outer height of the log pane.
 const CmdLogHeight = 6 // top border + 4 content lines + bottom border
 
 const cmdLogMaxEntries = 100
-
-var (
-	styleCmdLogCmd = lipgloss.NewStyle().Foreground(lipgloss.Color("3"))
-	styleCmdLogOut = lipgloss.NewStyle()
-)
 
 // logEntry is one command result with optional detail lines (e.g. file paths).
 type logEntry struct {

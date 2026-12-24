@@ -5,7 +5,6 @@ import (
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
-	"charm.land/lipgloss/v2"
 
 	"github.com/solessfir/lazyp4/internal/p4"
 )
@@ -18,11 +17,6 @@ type ResolvePane struct {
 	width     int
 	height    int
 }
-
-var (
-	styleConflict = lipgloss.NewStyle().Foreground(lipgloss.Color("9")).Bold(true)
-	styleResolved = lipgloss.NewStyle().Faint(true)
-)
 
 // NewResolvePane creates an empty resolve pane.
 func NewResolvePane() *ResolvePane {

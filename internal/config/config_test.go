@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -65,5 +66,42 @@ func TestNativeConfigInheritanceAndDuplicates(t *testing.T) {
 	applyNativeSettings(&cfg, settings)
 	if cfg.Port != "first:1666" || cfg.Client != "child-client" || cfg.User != "toml-user" {
 		t.Fatalf("TOML precedence failed: %+v", cfg)
+	}
+}
+
+func TestThemeFileOverridesConfigTheme(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("config directory comes from XDG_CONFIG_HOME on Linux only")
+	}
+	dir := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", dir)
+	if err := os.MkdirAll(filepath.Join(dir, "lazyp4"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	write := func(name, body string) {
+		if err := os.WriteFile(filepath.Join(dir, "lazyp4", name), []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("lazyp4.toml", "[theme]\naccent = \"4\"\nadd = \"#00ff00\"\n")
+	write("theme.toml", "[theme]\naccent = \"#abcdef\"\n[ui]\nnerd_font_icons = true\n")
+	cfg, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Theme.Accent != "#abcdef" || cfg.Theme.Add != "#00ff00" || cfg.UI.NerdFontIcons {
+		t.Fatalf("theme.toml must override only [theme]: %+v, icons %v", cfg.Theme, cfg.UI.NerdFontIcons)
+	}
+	write("theme.toml", "[theme]\naccent = \"blue\"\n")
+	if _, err := Load(); err == nil || !strings.Contains(err.Error(), "theme.accent") {
+		t.Fatalf("invalid color was accepted: %v", err)
+	}
+}
+
+func TestThemeValidation(t *testing.T) {
+	for value, ok := range map[string]bool{"#a1b2c3": true, "#abc": true, "0": true, "255": true, "256": false, "#12345": false, "red": false} {
+		if err := (ThemeConfig{Border: value}).Validate(); (err == nil) != ok {
+			t.Fatalf("%q: err = %v, want ok %v", value, err, ok)
+		}
 	}
 }

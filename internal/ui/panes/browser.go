@@ -63,17 +63,6 @@ type browserRow struct {
 	depth int
 }
 
-var (
-	styleBrowserDir       = lipgloss.NewStyle().Foreground(lipgloss.Color("4")).Bold(true)
-	styleBrowserWsFile    = lipgloss.NewStyle()
-	styleBrowserDepotFile = lipgloss.NewStyle().Foreground(lipgloss.Color("4")) // blue (depot)
-	styleBrowserLoading   = lipgloss.NewStyle().Faint(true)
-	styleOpenMe           = lipgloss.NewStyle().Foreground(lipgloss.Color("2")) // green — opened by you
-	styleOpenOther        = lipgloss.NewStyle().Foreground(lipgloss.Color("4")) // blue — opened by others
-	styleOpenBoth         = lipgloss.NewStyle().Foreground(lipgloss.Color("3")) // yellow — opened by both
-	styleBrowserUntracked = lipgloss.NewStyle().Faint(true)                     // local only, not in depot
-)
-
 // BrowserPane is a lazy-loading tree browser for workspace or depot files.
 type BrowserPane struct {
 	mode          BrowserMode

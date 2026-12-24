@@ -2,10 +2,12 @@ package main
 
 import (
 	"fmt"
+	"image/color"
 	"os"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"golang.org/x/term"
 
 	"github.com/solessfir/lazyp4/internal/config"
@@ -50,6 +52,8 @@ func main() {
 	}
 
 	panes.SetNerdFontIcons(cfg.UI.NerdFontIcons)
+	panes.SetTheme(themePalette(cfg.Theme))
+	ui.BuildStyles()
 	app := ui.New(client, fetchInterval, cfg.Linux.FileManager, cfg.UI.PendingTreeView)
 	prog := tea.NewProgram(app)
 	_, err = prog.Run()
@@ -66,4 +70,22 @@ func terminalPrompt(prompt string) (string, error) {
 	pw, err := term.ReadPassword(int(os.Stdin.Fd()))
 	fmt.Println()
 	return string(pw), err
+}
+
+// themePalette applies configured colors over the default palette.
+func themePalette(t config.ThemeConfig) panes.Palette {
+	p := panes.DefaultPalette()
+	for _, f := range []struct {
+		value string
+		dst   *color.Color
+	}{
+		{t.Accent, &p.Accent}, {t.Secondary, &p.Secondary}, {t.Border, &p.Border}, {t.CursorBg, &p.CursorBg},
+		{t.Add, &p.Add}, {t.Edit, &p.Edit}, {t.Delete, &p.Delete}, {t.Conflict, &p.Conflict},
+		{t.Info, &p.Info}, {t.Marked, &p.Marked}, {t.Filter, &p.Filter},
+	} {
+		if f.value != "" {
+			*f.dst = lipgloss.Color(f.value)
+		}
+	}
+	return p
 }

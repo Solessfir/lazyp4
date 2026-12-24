@@ -71,14 +71,14 @@ func (a *App) renderDiscardModal() string {
 	for i, label := range labels {
 		style := lipgloss.NewStyle()
 		if i == cursor {
-			style = style.Background(lipgloss.Color("#292a2e")).Bold(true)
+			style = style.Background(panes.Theme().CursorBg).Bold(true)
 		}
-		row := style.Foreground(lipgloss.Color("6")).Render(keys[i]) + style.Render(" "+label)
+		row := style.Foreground(panes.Theme().Info).Render(keys[i]) + style.Render(" "+label)
 		row = ansi.Truncate(row, innerW, "…")
 		rows[i] = row + style.Render(strings.Repeat(" ", max(0, innerW-lipgloss.Width(row))))
 	}
 	box := lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).Width(innerW + 2)
-	menu := box.BorderForeground(lipgloss.Color("4")).Render(strings.Join(rows, "\n"))
+	menu := box.BorderForeground(panes.Theme().Accent).Render(strings.Join(rows, "\n"))
 	menu = panes.InjectTitle(menu, "", "Discard changes", width, true)
 	menu = panes.InjectFooter(menu, fmt.Sprintf("%d of %d", cursor+1, len(labels)), true)
 
@@ -118,7 +118,7 @@ func (a *App) renderDiscardModal() string {
 		details = details[:available]
 		details[len(details)-1] = ansi.Truncate(details[len(details)-1], max(0, innerW-3), "") + "…"
 	}
-	tooltip := box.BorderForeground(lipgloss.Color("#44464f")).Padding(0, 1).Render(strings.Join(details, "\n"))
+	tooltip := box.BorderForeground(panes.Theme().Border).Padding(0, 1).Render(strings.Join(details, "\n"))
 	return menu + "\n\n" + tooltip
 }
 

@@ -8,13 +8,6 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-var (
-	inactiveBorderColor = lipgloss.Color("#44464f")
-	selectedLineBgColor = lipgloss.Color("#292a2e")
-)
-
-var styleFilterBar = lipgloss.NewStyle().Foreground(lipgloss.Color("11"))
-
 func cursorStyle(focused bool) lipgloss.Style {
 	if focused {
 		return styleCursor
@@ -61,9 +54,9 @@ func injectFooter(rendered, text string, focused bool) string {
 		return rendered
 	}
 
-	color := inactiveBorderColor
+	color := theme.Border
 	if focused {
-		color = lipgloss.Color("4")
+		color = theme.Accent
 	}
 	style := lipgloss.NewStyle().Foreground(color)
 
@@ -89,13 +82,13 @@ func injectDualTitle(rendered, num, firstName, secondName string, firstActive bo
 		paneWidth = measuredW
 	}
 
-	borderColor := inactiveBorderColor
+	borderColor := theme.Border
 	if focused {
-		borderColor = lipgloss.Color("4")
+		borderColor = theme.Accent
 	}
 	borderStyle := lipgloss.NewStyle().Foreground(borderColor)
-	activeStyle := lipgloss.NewStyle().Foreground(lipgloss.Color("4"))
-	dimStyle := lipgloss.NewStyle().Foreground(inactiveBorderColor)
+	activeStyle := lipgloss.NewStyle().Foreground(theme.Accent)
+	dimStyle := lipgloss.NewStyle().Foreground(theme.Border)
 	if focused {
 		dimStyle = lipgloss.NewStyle()
 	}
@@ -134,9 +127,9 @@ func injectTitle(rendered, num, name string, paneWidth int, focused bool) string
 		paneWidth = measuredW
 	}
 
-	color := inactiveBorderColor
+	color := theme.Border
 	if focused {
-		color = lipgloss.Color("4")
+		color = theme.Accent
 	}
 	style := lipgloss.NewStyle().Foreground(color)
 

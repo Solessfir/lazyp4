@@ -11,12 +11,6 @@ import (
 	"github.com/solessfir/lazyp4/internal/p4"
 )
 
-var (
-	styleStreamCurrent = lipgloss.NewStyle().Foreground(lipgloss.Color("2"))
-	styleStreamNormal  = lipgloss.NewStyle()
-	styleStreamTree    = lipgloss.NewStyle().Faint(true)
-)
-
 // StreamsPane displays the stream hierarchy for the current depot.
 type StreamsPane struct {
 	streams      []p4.StreamInfo
@@ -184,7 +178,7 @@ func (p *StreamsPane) renderNode(node *streamNode, prefix string, isLast bool, d
 	marker := "  "
 	nameStyle := styleStreamNormal
 	var badge string
-	badgeColor := lipgloss.Color("6")
+	badgeColor := theme.Info
 	if s.Path == p.current {
 		marker = "* "
 		nameStyle = styleStreamCurrent
@@ -193,7 +187,7 @@ func (p *StreamsPane) renderNode(node *streamNode, prefix string, isLast bool, d
 			badge = p.activity
 		case p.pending > 0:
 			badge = fmt.Sprintf("↓%d", p.pending)
-			badgeColor = lipgloss.Color("3")
+			badgeColor = theme.Edit
 		}
 	}
 

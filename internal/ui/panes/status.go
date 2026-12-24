@@ -13,15 +13,6 @@ import (
 // StatusHeight is the fixed outer height of the status pane (top border + 1 content + bottom border).
 const StatusHeight = 3
 
-var (
-	styleStatusPending = lipgloss.NewStyle().Foreground(lipgloss.Color("3"))
-	styleStatusArrow   = lipgloss.NewStyle()
-	styleStatusOpened  = lipgloss.NewStyle().Foreground(lipgloss.Color("4"))
-	styleStatusName    = lipgloss.NewStyle()
-	styleStatusStream  = lipgloss.NewStyle().Foreground(lipgloss.Color("2"))
-	styleStatusOffline = lipgloss.NewStyle().Foreground(lipgloss.Color("1")).Bold(true)
-)
-
 // StatusPane displays workspace info and pending sync count.
 type StatusPane struct {
 	info     p4.WorkspaceInfo

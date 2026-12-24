@@ -2605,13 +2605,19 @@ func (a *App) render() string {
 // --- styles ---
 
 var (
-	styleStatus   = lipgloss.NewStyle()
-	styleActivity = lipgloss.NewStyle().Foreground(lipgloss.Color("6"))
-
-	styleHotkeys = lipgloss.NewStyle().Foreground(lipgloss.Color("4"))
-
-	styleHotkeyKey = lipgloss.NewStyle().Foreground(lipgloss.Color("4"))
+	styleStatus                                 = lipgloss.NewStyle()
+	styleActivity, styleHotkeys, styleHotkeyKey lipgloss.Style
 )
+
+func init() { BuildStyles() }
+
+// BuildStyles rebuilds the app's own styles after panes.SetTheme.
+func BuildStyles() {
+	t := panes.Theme()
+	styleActivity = lipgloss.NewStyle().Foreground(t.Info)
+	styleHotkeys = lipgloss.NewStyle().Foreground(t.Accent)
+	styleHotkeyKey = lipgloss.NewStyle().Foreground(t.Accent)
+}
 
 func (a *App) renderProgressBar() string {
 	const barWidth = 20
@@ -2841,7 +2847,7 @@ func (a *App) renderIntegrateModal() string {
 		}
 		parent := shortName(im.parentStream)
 		current := shortName(im.sourceStream)
-		key := lipgloss.NewStyle().Foreground(lipgloss.Color("6"))
+		key := lipgloss.NewStyle().Foreground(panes.Theme().Info)
 		body := key.Render("m") + fmt.Sprintf(" Pull     %s → %s\n", parent, current) +
 			key.Render("c") + fmt.Sprintf(" Promote  %s → %s", current, parent)
 		return a.renderModalBox("Integrate", body)
@@ -2931,7 +2937,7 @@ func (a *App) renderHelpModal() string {
 	}
 	style := lipgloss.NewStyle().
 		Border(lipgloss.RoundedBorder()).
-		BorderForeground(lipgloss.Color("4"))
+		BorderForeground(panes.Theme().Accent)
 	rendered := style.Width(view.Width() + 2).Height(view.Height() + 2).Render(body)
 	if filtering {
 		lines := strings.Split(rendered, "\n")
@@ -3107,8 +3113,8 @@ func (a *App) helpContentFor(query string) string {
 		return ansi.Truncate("No matching keybindings", width, "…")
 	}
 	descriptionStyle := lipgloss.NewStyle()
-	key := lipgloss.NewStyle().Foreground(lipgloss.Color("6"))
-	hdr := lipgloss.NewStyle().Foreground(lipgloss.Color("2")).Bold(true)
+	key := lipgloss.NewStyle().Foreground(panes.Theme().Info)
+	hdr := lipgloss.NewStyle().Foreground(panes.Theme().Add).Bold(true)
 	keyWidth := 0
 	for i := range rows {
 		if !rows[i].section {
@@ -3133,7 +3139,7 @@ func (a *App) helpContentFor(query string) string {
 			description := ansi.Truncate(r.desc, max(0, width-keyWidth-1), "…")
 			keyStyle, descStyle := key, descriptionStyle
 			if query == a.helpFilter.Value() && binding == position {
-				background := lipgloss.Color("#292a2e")
+				background := panes.Theme().CursorBg
 				keyStyle = keyStyle.Background(background).Bold(true)
 				descStyle = descStyle.Background(background).Bold(true).Width(max(0, width-keyWidth-1))
 			}

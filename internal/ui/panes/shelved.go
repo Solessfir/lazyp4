@@ -12,12 +12,6 @@ import (
 
 const ShelvedMaxHeight = 10
 
-var (
-	styleShelvedCL   = lipgloss.NewStyle().Foreground(lipgloss.Color("12")).Bold(true)
-	styleShelvedFile = lipgloss.NewStyle()
-	styleShelvedAct  = lipgloss.NewStyle()
-)
-
 type shelvedRowKind int
 
 const (

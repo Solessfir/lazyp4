@@ -5,7 +5,6 @@ import (
 
 	"charm.land/bubbles/v2/viewport"
 	tea "charm.land/bubbletea/v2"
-	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -18,14 +17,6 @@ type DiffPane struct {
 	width      int
 	height     int
 }
-
-var (
-	styleDiffAdd  = lipgloss.NewStyle().Foreground(lipgloss.Color("2"))
-	styleDiffDel  = lipgloss.NewStyle().Foreground(lipgloss.Color("1"))
-	styleDiffCtx  = lipgloss.NewStyle()
-	styleDiffHdr  = lipgloss.NewStyle().Bold(true)
-	styleDiffHunk = lipgloss.NewStyle().Foreground(lipgloss.Color("6"))
-)
 
 // NewDiffPane creates an empty diff pane.
 func NewDiffPane() *DiffPane {

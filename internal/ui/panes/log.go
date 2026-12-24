@@ -269,9 +269,9 @@ func buildLogContent(entries []p4.FilelogEntry, cursor, width int, focused bool,
 		if i == cursor {
 			base = cursorStyle(focused)
 		}
-		idColor := lipgloss.Color("2")
+		idColor := theme.Add
 		if change, err := strconv.Atoi(e.Change); have > 0 && err == nil && change > have {
-			idColor = lipgloss.Color("4")
+			idColor = theme.Accent
 		}
 		author := shortAuthor(e.Author)
 		marker := "○"

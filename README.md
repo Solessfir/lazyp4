@@ -79,9 +79,47 @@ fetch_interval    = "10m"        # Background refresh interval (empty = disabled
 pending_tree_view = true         # Start pending pane in tree view (false = flat list)
 nerd_font_icons   = false        # Show file and folder icons (requires a Nerd Fonts v3 font)
 
+[theme]                          # Optional. Values are "#rrggbb" or an ANSI index 0-255; empty keeps the default
+accent    = ""                   # Focused borders, folders, keys (default 4)
+secondary = ""                   # Changelist and shelf headers (default 12)
+border    = ""                   # Unfocused borders (default #44464f)
+cursor_bg = ""                   # Selected row background (default #292a2e)
+add       = ""                   # Adds, diff additions (default 2)
+edit      = ""                   # Edits with changes (default 3)
+delete    = ""                   # Deletes, diff removals (default 1)
+conflict  = ""                   # Unresolved files (default 9)
+info      = ""                   # Diff hunks, activity, help keys (default 6)
+marked    = ""                   # Files marked for submit (default 10)
+filter    = ""                   # Filter bar (default 11)
+
 [linux]
 file_manager = ""                # File manager for `o` key (e.g. "nemo"). Auto-detected if empty.
 ```
+
+### Themes and matugen
+
+ANSI index colors follow your terminal's palette, so a themed terminal already recolors most of lazyp4. A `theme.toml` next to `lazyp4.toml` overrides `[theme]`, which lets a generator such as [matugen](https://github.com/InioX/matugen) write colors without touching your hand-written config. Only its `[theme]` section is read.
+
+`~/.config/matugen/templates/lazyp4-theme.toml`:
+
+```toml
+[theme]
+accent    = "{{colors.primary.default.hex}}"
+secondary = "{{colors.tertiary.default.hex}}"
+border    = "{{colors.outline_variant.default.hex}}"
+cursor_bg = "{{colors.secondary_container.default.hex}}"
+conflict  = "{{colors.error.default.hex}}"
+```
+
+`~/.config/matugen/config.toml`:
+
+```toml
+[templates.lazyp4]
+input_path = '~/.config/matugen/templates/lazyp4-theme.toml'
+output_path = '~/.config/lazyp4/theme.toml'
+```
+
+The theme is read at startup, so restart lazyp4 after changing the wallpaper.
 
 Password storage is disabled by default. When enabled, credentials are stored separately for each effective server and user. Existing Perforce login tickets work with either setting.
 
