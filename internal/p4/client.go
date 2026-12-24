@@ -1623,3 +1623,17 @@ func IsAuthError(err error) bool {
 		strings.Contains(msg, "Your session has expired") ||
 		strings.Contains(msg, "ticket expired")
 }
+
+// DescribeDiffMaxFiles bounds how many files a changelist preview diffs, so huge
+// changelists stay quick to show.
+const DescribeDiffMaxFiles = 50
+
+// DescribeDiff returns a submitted changelist's description and unified diff, or a
+// shelf's when shelved is set.
+func (c *Client) DescribeDiff(clID string, shelved bool) (string, error) {
+	args := []string{"describe", "-du", "-m", strconv.Itoa(DescribeDiffMaxFiles)}
+	if shelved {
+		args = append(args, "-S")
+	}
+	return c.run(append(args, clID)...)
+}

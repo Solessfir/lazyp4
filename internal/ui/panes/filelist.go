@@ -795,8 +795,21 @@ func (p *FileListPane) View() string {
 	}
 	rendered := border.Width(innerW + 2).Height(innerH + 2).Render(p.renderLines(innerW, innerH))
 	result := injectTitle(rendered, "2", "Pending", p.width, p.focused)
+	files := 0
+	for _, cl := range p.changelists {
+		files += len(cl.Files)
+	}
+	var footer []string
 	if n := p.markedCount(); n > 0 {
-		result = injectFooter(result, fmt.Sprintf("*%d", n), p.focused)
+		footer = append(footer, fmt.Sprintf("%d marked", n))
+	}
+	if files == 1 {
+		footer = append(footer, "1 file")
+	} else if files > 1 {
+		footer = append(footer, fmt.Sprintf("%d files", files))
+	}
+	if len(footer) > 0 {
+		result = injectFooter(result, strings.Join(footer, " · "), p.focused)
 	}
 	return result
 }
@@ -980,4 +993,17 @@ func actionLetter(f p4.OpenedFile) string {
 		return "I"
 	}
 	return "?"
+}
+
+// ContentRows is how many lines the pane would like to show, for sizing it to its content.
+func (p *FileListPane) ContentRows() int {
+	n := len(p.rows)
+	if p.filter != "" {
+		n = len(p.filteredIdxs)
+	}
+	n = max(1, n)
+	if p.filterMode || p.filter != "" {
+		n++
+	}
+	return n
 }

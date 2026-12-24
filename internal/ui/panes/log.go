@@ -23,7 +23,7 @@ type LogPane struct {
 	cursor       int
 	entryOffsets []int // viewport line where each entry starts
 	focused      bool
-	diffActive   bool // false = History is visible (this pane is shown)
+	scope        string // path the history is filtered to; empty = whole stream
 	width        int
 	height       int
 	innerW       int    // width - 2, used for word-wrap
@@ -69,10 +69,11 @@ func (p *LogPane) SetFocused(f bool) {
 	p.rerender()
 }
 
-// SetDiffActive sets whether Diff (true) or History (false) is the visible pane.
-func (p *LogPane) SetDiffActive(active bool) {
-	p.diffActive = active
-}
+// SetScope names the path the history is filtered to; empty means the whole stream.
+func (p *LogPane) SetScope(scope string) { p.scope = scope }
+
+// Scope returns the path the history is filtered to.
+func (p *LogPane) Scope() string { return p.scope }
 
 // ScrollOffset returns the viewport's top line offset.
 func (p *LogPane) ScrollOffset() int { return p.viewport.YOffset() }
@@ -205,24 +206,13 @@ func (p *LogPane) View() string {
 		innerH = 1
 	}
 	rendered := border.Width(innerW + 2).Height(innerH + 2).Render(p.viewport.View())
-	rendered = injectDualTitle(rendered, p.titleNum, "Diff", p.titleName, p.diffActive, p.width, p.focused)
+	title := p.titleName
+	if p.scope != "" {
+		title += " · " + p.scope
+	}
+	rendered = injectTitle(rendered, p.titleNum, title, p.width, p.focused)
 	if len(p.entries) > 0 {
-		e := p.entries[p.cursor]
-		counter := fmt.Sprintf("%d of %d", p.cursor+1, len(p.entries))
-		metadata := e.Author
-		if e.Client != "" {
-			metadata += "@" + e.Client
-		}
-		if e.Date != "" {
-			metadata += " · " + e.Date
-		}
-		if e.Action != "" {
-			metadata += " · " + string(e.Action)
-		}
-		label := counter
-		if available := innerW - ansi.StringWidth(counter) - 5; available > 0 && metadata != "" {
-			label = ansi.Truncate(metadata, available, "…") + " · " + counter
-		}
+		label := fmt.Sprintf("%d of %d", p.cursor+1, len(p.entries))
 		if ansi.StringWidth(label)+2 <= innerW {
 			rendered = injectFooter(rendered, label, p.focused)
 		}
@@ -330,3 +320,6 @@ func authorColor(author string) color.Color {
 	c := colorful.Hsl(fraction(hash[0:4])*360, 0.6+0.4*fraction(hash[4:8]), 0.4+0.2*fraction(hash[8:12]))
 	return lipgloss.Color(fmt.Sprintf("#%02x%02x%02x", uint8(c.R*255), uint8(c.G*255), uint8(c.B*255)))
 }
+
+// ContentRows is how many lines the pane would like to show, for sizing it to its content.
+func (p *LogPane) ContentRows() int { return max(1, len(p.entries)) }

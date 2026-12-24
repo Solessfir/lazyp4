@@ -1054,3 +1054,12 @@ func (p *BrowserPane) renderRowPlain(row browserRow, maxW int) string {
 	}
 	return indent + indicator + iconPrefix(iconForFile(row.node.name)) + name
 }
+
+// ContentRows is how many lines the pane would like to show, for sizing it to its content.
+func (p *BrowserPane) ContentRows() int {
+	n := max(1, len(p.filteredRows()))
+	if p.filterMode || p.filter != "" {
+		n++
+	}
+	return n
+}

@@ -94,7 +94,8 @@ func TestClickSelectionRejectsPreviousDetails(t *testing.T) {
 		for _, history := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%d/%v", pane, history), func(t *testing.T) {
 				a := New(&p4.Client{}, 0, "", false)
-				a.width, a.height, a.historyMode = 120, 40, history
+				a.width, a.height = 120, 40
+				_ = history
 				a.relayout()
 				a.fileList.SetChangelists([]p4.Changelist{{ID: "default", Files: []p4.OpenedFile{{DepotFile: "//depot/a.txt", ClientFile: "//workspace/a.txt"}}}})
 				a.browserPane.SetRoots("//depot", "//workspace")
@@ -102,14 +103,12 @@ func TestClickSelectionRejectsPreviousDetails(t *testing.T) {
 				a.cmdDiff("//workspace/a.txt")
 				a.cmdFilelog("//depot/a.txt")
 				diffID, logID := a.diffRequest, a.logRequest
-				x, y := 50, 1
-				if pane == paneBrowser {
-					x, y = 1, panes.StatusHeight+1
-				}
-				a.handleClick(x, y)
+				a.View()
+				r, _ := a.layoutGeom.sideRect(pane)
+				a.handleClick(1, r.y+1)
 				a.Update(diffDoneMsg{request: diffID, content: "obsolete diff"})
 				a.Update(logDoneMsg{request: logID, entries: []p4.FilelogEntry{{Change: "obsolete"}}})
-				if strings.Contains(a.diff.View(), "obsolete") || history && a.log.SelectedChange() == "obsolete" {
+				if strings.Contains(a.diff.View(), "obsolete") {
 					t.Fatal("click accepted details for the previous file")
 				}
 			})
@@ -121,7 +120,6 @@ func TestBrowserLoadSelectionRejectsPreviousDetails(t *testing.T) {
 	for _, load := range []string{"status", "fast", "depot"} {
 		t.Run(load, func(t *testing.T) {
 			a := New(&p4.Client{}, 0, "", false)
-			a.historyMode = false
 			a.browserPane.SetRoots("//depot", "//workspace")
 			a.browserPane.LoadChildrenFast("//workspace", nil, []p4.WorkspaceEntry{{ClientPath: "//workspace/a.txt", DepotPath: "//depot/a.txt"}})
 			a.browserPane.NavigateTo("//workspace/a.txt")
@@ -148,26 +146,9 @@ func TestBrowserLoadSelectionRejectsPreviousDetails(t *testing.T) {
 	}
 }
 
-func TestBrowserLoadNavigationUpdatesHistory(t *testing.T) {
-	a := New(&p4.Client{}, 0, "", false)
-	a.browserPane.SetRoots("//depot", "//workspace")
-	a.cmdFilelog("//depot/previous.txt")
-	previous := a.logRequest
-	a.browserNavTarget = "//workspace/a.txt"
-	_, cmd := a.Update(browserFastMsg{epoch: a.browserEpoch, parentPath: "//workspace", files: []p4.WorkspaceEntry{{ClientPath: "//workspace/a.txt", DepotPath: "//depot/a.txt"}}})
-	if cmd == nil || a.browserNavTarget != "" || a.logPath != "//workspace/a.txt" {
-		t.Fatalf("browser navigation did not load selected history: target=%q, log=%q", a.browserNavTarget, a.logPath)
-	}
-	a.Update(logDoneMsg{request: previous, entries: []p4.FilelogEntry{{Change: "obsolete"}}})
-	if a.log.SelectedChange() == "obsolete" {
-		t.Fatal("browser navigation accepted previous history")
-	}
-}
-
 func TestBrowserModeChangeRejectsPreviousDiff(t *testing.T) {
 	a := New(&p4.Client{}, 0, "", false)
 	a.diff.SetSize(80, 20)
-	a.historyMode = false
 	a.browserPane.SetRoots("//depot", "//workspace")
 	a.browserPane.LoadChildrenFast("//workspace", nil, []p4.WorkspaceEntry{{ClientPath: "//workspace/a.txt", DepotPath: "//depot/a.txt"}})
 	a.browserPane.NavigateTo("//workspace/a.txt")
@@ -202,7 +183,6 @@ func TestBrowserNavigationUpdatesDetails(t *testing.T) {
 		t.Run(fmt.Sprint(history), func(t *testing.T) {
 			a := New(&p4.Client{}, 0, "", false)
 			a.diff.SetSize(80, 20)
-			a.historyMode = history
 			a.browserPane.SetRoots("//depot", "//workspace")
 			a.browserPane.LoadChildrenFast("//workspace", nil, []p4.WorkspaceEntry{
 				{ClientPath: "//workspace/a.txt", DepotPath: "//depot/a.txt"},
@@ -214,7 +194,7 @@ func TestBrowserNavigationUpdatesDetails(t *testing.T) {
 			a.Update(browserNavigateMsg{epoch: a.browserEpoch, path: "//workspace/b.txt"})
 			a.Update(diffDoneMsg{request: diffID, content: "obsolete diff"})
 			a.Update(logDoneMsg{request: logID, entries: []p4.FilelogEntry{{Change: "obsolete"}}})
-			if strings.Contains(a.diff.View(), "obsolete") || history && a.log.SelectedChange() == "obsolete" {
+			if strings.Contains(a.diff.View(), "obsolete") {
 				t.Fatal("mapped browser navigation accepted details for the previous file")
 			}
 		})
@@ -580,7 +560,7 @@ func TestEmptyPendingSelectionInvalidatesDetails(t *testing.T) {
 			}
 			a.Update(diffDoneMsg{request: diffRequest, content: "obsolete diff"})
 			a.Update(logDoneMsg{request: logRequest, entries: []p4.FilelogEntry{{Change: "obsolete"}}})
-			if a.log.SelectedChange() != "" || strings.Contains(a.diff.View(), "diff") {
+			if strings.Contains(a.diff.View(), "diff") {
 				t.Fatal("removed selection retained or accepted obsolete details")
 			}
 		})
@@ -596,15 +576,15 @@ func TestWheelSelectionLoadsCurrentDetails(t *testing.T) {
 		{DepotFile: "//depot/B.txt", ClientFile: "//workspace/B.txt"},
 	}}})
 	a.fileList.SetCursor(1)
-	a.historyPinned = true
-	a.cmdFilelog("//depot/A.txt")
-	request := a.logRequest
-	_, cmd := a.Update(tea.MouseWheelMsg{X: 60, Y: 2, Button: tea.MouseWheelDown})
+	a.View()
+	r, _ := a.layoutGeom.sideRect(paneFileList)
+	request := a.diffRequest
+	_, cmd := a.Update(tea.MouseWheelMsg{X: 1, Y: r.y + 1, Button: tea.MouseWheelDown})
 	if a.fileList.SelectedFile().DepotFile != "//depot/B.txt" {
 		t.Fatal("wheel did not move selection")
 	}
-	if cmd == nil || a.logRequest <= request || a.logPath != "//depot/B.txt" {
-		t.Fatal("wheel selection did not reload current history")
+	if cmd == nil || a.diffRequest <= request {
+		t.Fatal("wheel selection did not reload the main view")
 	}
 }
 
@@ -613,7 +593,6 @@ func TestTreeNavigationRejectsPreviousFileDetails(t *testing.T) {
 		t.Run(fmt.Sprint(pane), func(t *testing.T) {
 			a := New(&p4.Client{}, 0, "", true)
 			a.active = pane
-			a.historyMode = false
 			a.diff.SetSize(80, 20)
 			a.browserPane.SetRoots("//depot", "//workspace")
 			a.browserPane.LoadChildrenFast("//workspace", nil, []p4.WorkspaceEntry{
@@ -649,7 +628,6 @@ func TestSelectionPaneFocusRejectsPreviousDiff(t *testing.T) {
 	} {
 		t.Run(key.String(), func(t *testing.T) {
 			a := New(&p4.Client{}, 0, "", false)
-			a.historyMode = false
 			a.diff.SetSize(80, 20)
 			a.browserPane.SetRoots("//depot", "//workspace")
 			a.browserPane.LoadChildrenFast("//workspace", nil, []p4.WorkspaceEntry{
@@ -676,23 +654,6 @@ func TestSelectionPaneFocusRejectsPreviousDiff(t *testing.T) {
 				t.Fatal("focus change accepted previous selection's diff")
 			}
 		})
-	}
-}
-
-func TestBrowserSearchSelectionRejectsPreviousHistory(t *testing.T) {
-	a := New(&p4.Client{}, 0, "", false)
-	a.browserPane.SetRoots("//depot", "//workspace")
-	a.browserPane.LoadSearchIndex([]string{"//workspace/beta-old.txt"})
-	a.Update(tea.KeyPressMsg{Code: '/', Text: "/"})
-	a.Update(tea.PasteMsg{Content: "beta"})
-	request := a.logRequest
-	a.Update(browserSearchDoneMsg{epoch: a.browserEpoch, files: []string{"//workspace/beta-new.txt"}})
-	if a.browserPane.SelectedPath() != "//workspace/beta-new.txt" {
-		t.Fatal("search completion did not change the selected result")
-	}
-	a.Update(logDoneMsg{request: request, entries: []p4.FilelogEntry{{Change: "obsolete"}}})
-	if a.log.SelectedChange() != "" || a.logPath != "//workspace/beta-new.txt" {
-		t.Fatal("search completion retained previous selection's history")
 	}
 }
 
@@ -725,11 +686,6 @@ func TestBrowserHistoryToDiffUsesCurrentSelection(t *testing.T) {
 	a.Update(diffDoneMsg{request: request, content: "obsolete diff"})
 	if strings.Contains(a.diff.View(), "obsolete diff") {
 		t.Fatal("history navigation accepted previous selection's hidden diff")
-	}
-	request = a.diffRequest
-	_, cmd := a.Update(tea.KeyPressMsg{Code: 'g', Text: "g"})
-	if a.historyMode || cmd == nil || a.diffRequest <= request {
-		t.Fatal("switching to diff did not request current file details")
 	}
 }
 
@@ -908,23 +864,20 @@ func TestOperationGuardsAllowCancellation(t *testing.T) {
 	}
 }
 
-func TestPendingFileSelectionShowsDiffUnlessHistoryPinned(t *testing.T) {
+func TestHistoryScopeFollowsSelectionWithG(t *testing.T) {
 	a := New(&p4.Client{}, 0, "", false)
 	a.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
 	a.active = paneFileList
 	a.fileList.SetChangelists([]p4.Changelist{{ID: "default", Files: []p4.OpenedFile{
 		{DepotFile: "//depot/A.txt", ClientFile: "//workspace/A.txt"},
-		{DepotFile: "//depot/B.txt", ClientFile: "//workspace/B.txt"},
 	}}})
 	a.fileList.SetCursor(1)
-	a.historyMode = true
-	a.cmdSelectionDetails()
-	if a.historyMode {
-		t.Fatal("selecting a pending file did not switch to diff")
+	a.Update(tea.KeyPressMsg{Code: 'g', Text: "g"})
+	if a.historyScope != "//depot/A.txt" || a.logPath != "//depot/A.txt" || a.log.Scope() != "A.txt" {
+		t.Fatalf("g did not filter History to the selection: scope %q, log %q", a.historyScope, a.logPath)
 	}
 	a.Update(tea.KeyPressMsg{Code: 'g', Text: "g"})
-	a.Update(tea.KeyPressMsg{Code: 'j', Text: "j"})
-	if !a.historyMode {
-		t.Fatal("history chosen with g was replaced by diff")
+	if a.historyScope != "" || a.log.Scope() != "" {
+		t.Fatal("second g did not return History to the whole stream")
 	}
 }

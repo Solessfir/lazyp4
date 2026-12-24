@@ -204,6 +204,10 @@ func (p *StreamsPane) renderNode(node *streamNode, prefix string, isLast bool, d
 	}
 	nameStyle = nameStyle.Inherit(rowStyle)
 	line := nameStyle.Render(marker) + styleStreamTree.Inherit(rowStyle).Render(prefix+connector) + nameStyle.Render(name)
+	// The stream type is a dim label in the row, like lazygit's row details, when it fits.
+	if s.Type != "" && !strings.EqualFold(name, s.Type) && lipgloss.Width(name)+1+lipgloss.Width(s.Type) <= nameW {
+		line += styleStreamTree.Inherit(rowStyle).Render(" " + s.Type)
+	}
 	if badge != "" {
 		line += rowStyle.Foreground(badgeColor).Render(" " + badge)
 	}
@@ -264,17 +268,7 @@ func (p *StreamsPane) View() string {
 	rendered := border.Width(innerW + 2).Height(innerH + 2).Render(content)
 	rendered = injectTitle(rendered, "3", "Streams", p.width, p.focused)
 	if len(p.visiblePaths) > 0 {
-		counter := fmt.Sprintf("%d of %d", p.cursor+1, len(p.visiblePaths))
-		label := counter
-		for _, stream := range p.streams {
-			if stream.Path == p.SelectedStream() && stream.Type != "" {
-				candidate := stream.Type + " · " + counter
-				if lipgloss.Width(candidate)+4 <= p.width {
-					label = candidate
-				}
-				break
-			}
-		}
+		label := fmt.Sprintf("%d of %d", p.cursor+1, len(p.visiblePaths))
 		if lipgloss.Width(label)+4 <= p.width {
 			rendered = injectFooter(rendered, label, p.focused)
 		}
@@ -295,3 +289,6 @@ func min(a, b int) int {
 	}
 	return b
 }
+
+// ContentRows is how many lines the pane would like to show, for sizing it to its content.
+func (p *StreamsPane) ContentRows() int { return max(1, len(p.streams)) }

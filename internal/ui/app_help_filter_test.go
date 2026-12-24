@@ -148,7 +148,7 @@ func TestHelpFilteredEndShowsLastBindingAtSmallHeight(t *testing.T) {
 func TestHelpHintAndBindingCountFollowFilteringAndScrolling(t *testing.T) {
 	a := openSearchableHelp(t, 120, 40)
 	view := ansi.Strip(a.renderHelpModal())
-	if !strings.Contains(strings.Split(view, "\n")[0], "──(Type to filter) ╮") || !strings.Contains(view, "1 of 16") {
+	if !strings.Contains(strings.Split(view, "\n")[0], "──(Type to filter) ╮") || !strings.Contains(view, "1 of 19") {
 		t.Fatalf("help lacks its filter hint or binding count: %q", view)
 	}
 	a.Update(tea.KeyPressMsg{Code: tea.KeyExtended, Text: "@enter"})
@@ -167,12 +167,12 @@ func TestHelpHintAndBindingCountFollowFilteringAndScrolling(t *testing.T) {
 	a.Update(tea.WindowSizeMsg{Width: 40, Height: 12})
 	a.Update(tea.KeyPressMsg{Code: tea.KeyDown})
 	a.Update(tea.KeyPressMsg{Code: tea.KeyDown})
-	if view = ansi.Strip(a.renderHelpModal()); !strings.Contains(view, "2 of 16") {
+	if view = ansi.Strip(a.renderHelpModal()); !strings.Contains(view, "2 of 19") {
 		t.Fatalf("count includes the section heading or blank row: %q", view)
 	}
 	a.Update(tea.KeyPressMsg{Code: '@', Text: "@"})
 	a.Update(tea.KeyPressMsg{Code: tea.KeyEnd})
-	if view = ansi.Strip(a.renderHelpModal()); !strings.Contains(view, "12 of 16") {
+	if view = ansi.Strip(a.renderHelpModal()); !strings.Contains(view, "15 of 19") {
 		t.Fatalf("count failed to follow filtered scrolling: %q", view)
 	}
 }
@@ -210,12 +210,12 @@ func TestHelpEnterRunsHighlightedAction(t *testing.T) {
 	if !a.showHelp {
 		t.Fatal("x did not open the action menu")
 	}
-	for _, r := range "Toggle History" {
+	for _, r := range "hide the command log" {
 		a.Update(tea.KeyPressMsg{Code: r, Text: string(r)})
 	}
-	before := a.historyMode
+	before := a.showCmdLog
 	a.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
-	if a.showHelp || a.historyMode == before {
-		t.Fatal("enter did not close help and run the highlighted g binding")
+	if a.showHelp || a.showCmdLog == before {
+		t.Fatal("enter did not close help and run the highlighted @ binding")
 	}
 }

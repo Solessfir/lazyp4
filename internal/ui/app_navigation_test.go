@@ -6,7 +6,6 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/solessfir/lazyp4/internal/p4"
-	"github.com/solessfir/lazyp4/internal/ui/panes"
 )
 
 func TestStreamClickUsesScrolledRow(t *testing.T) {
@@ -23,8 +22,8 @@ func TestStreamClickUsesScrolledRow(t *testing.T) {
 	if offset == 0 {
 		t.Fatal("long stream list did not scroll to the selection")
 	}
-	const streamsHeight = 10
-	streamsTop := a.height - 1 - panes.CmdLogHeight - streamsHeight - a.shelvedPane.PreferredHeight()
+	r, _ := a.layoutGeom.sideRect(paneStreams)
+	streamsTop, streamsHeight := r.y, r.h
 	a.handleClick(1, streamsTop+1)
 	if a.active != paneStreams || a.streamsPane.SelectedStream() != a.streams[offset].Path {
 		t.Fatal("click selected a hidden stream instead of the visible row")
@@ -37,11 +36,10 @@ func TestStreamClickUsesScrolledRow(t *testing.T) {
 
 func TestPaneNumbersMatchDisplayedTitles(t *testing.T) {
 	for _, streams := range []bool{false, true} {
-		for _, right := range []activePane{paneLog, paneDiff} {
+		for _, right := range []activePane{paneLog} {
 			t.Run(fmt.Sprintf("streams=%v/right=%v", streams, right), func(t *testing.T) {
 				a := New(&p4.Client{}, 0, "", false)
 				a.showStreams = streams
-				a.historyMode = right == paneLog
 				a.Update(tea.KeyPressMsg{Code: '5', Text: "5"})
 				if a.active != right {
 					t.Fatalf("5 focused %v, want %v", a.active, right)

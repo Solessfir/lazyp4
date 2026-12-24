@@ -10,12 +10,13 @@ import (
 
 // DiffPane shows colorized p4 diff output for the selected file.
 type DiffPane struct {
-	viewport   viewport.Model
-	raw        string // stored so we can rewrap on resize
-	focused    bool
-	diffActive bool // true = Diff is the visible bottom-right pane
-	width      int
-	height     int
+	viewport viewport.Model
+	raw      string // stored so we can rewrap on resize
+	focused  bool
+	title    string // what the main view is showing, e.g. "Diff · README.md"
+	plain    bool   // raw holds a file preview, shown without diff colors
+	width    int
+	height   int
 }
 
 // NewDiffPane creates an empty diff pane.
@@ -48,19 +49,30 @@ func (p *DiffPane) SetFocused(f bool) {
 	p.focused = f
 }
 
-// SetDiffActive sets whether Diff (true) or History (false) is the visible pane.
-func (p *DiffPane) SetDiffActive(active bool) {
-	p.diffActive = active
-}
+// SetTitle names what the main view is showing.
+func (p *DiffPane) SetTitle(title string) { p.title = title }
 
 // SetContent replaces the diff text.
 func (p *DiffPane) SetContent(raw string) {
+	p.plain = false
 	p.raw = raw
 	p.rerender()
 	p.viewport.GotoTop()
 }
 
+// SetText shows plain text, such as a file preview, without diff colors.
+func (p *DiffPane) SetText(raw string) {
+	p.SetContent(raw)
+	p.plain = true
+	p.rerender()
+}
+
 func (p *DiffPane) rerender() {
+	if p.plain {
+		p.viewport.SetContent(ansi.Hardwrap(expandTabs(p.raw), p.viewport.Width(), true))
+		p.viewport.SetYOffset(p.viewport.YOffset())
+		return
+	}
 	p.viewport.SetContent(colorize(p.raw, p.viewport.Width()))
 	p.viewport.SetYOffset(p.viewport.YOffset())
 }
@@ -90,7 +102,11 @@ func (p *DiffPane) View() string {
 		innerH = 1
 	}
 	rendered := border.Width(innerW + 2).Height(innerH + 2).Render(p.viewport.View())
-	return injectDualTitle(rendered, "5", "Diff", "History", p.diffActive, p.width, p.focused)
+	title := p.title
+	if title == "" {
+		title = "Main"
+	}
+	return injectTitle(rendered, "", title, p.width, p.focused)
 }
 
 // colorize wraps unified diff lines without losing their contents or colors.
@@ -138,4 +154,20 @@ func colorize(raw string, maxWidth int) string {
 		}
 	}
 	return sb.String()
+}
+
+func expandTabs(s string) string {
+	if !strings.ContainsRune(s, '\t') {
+		return s
+	}
+	lines := strings.Split(s, "\n")
+	for i, line := range lines {
+		parts := strings.Split(line, "\t")
+		line = parts[0]
+		for _, part := range parts[1:] {
+			line += strings.Repeat(" ", 8-ansi.StringWidth(line)%8) + part
+		}
+		lines[i] = line
+	}
+	return strings.Join(lines, "\n")
 }

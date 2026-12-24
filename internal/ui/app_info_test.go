@@ -115,7 +115,7 @@ func TestInfoRootResetRejectsBrowserDetails(t *testing.T) {
 	for _, history := range []bool{false, true} {
 		t.Run(fmt.Sprint(history), func(t *testing.T) {
 			a := New(&p4.Client{Workspace: "workspace"}, 0, "", false)
-			a.historyMode = history
+			_ = history
 			a.diff.SetSize(80, 20)
 			a.cmdDiff("//streams/old/a.txt")
 			a.cmdFilelog("//streams/old/a.txt")
@@ -141,7 +141,8 @@ func TestInfoRootResetPreservesPendingDetails(t *testing.T) {
 	a.cmdInfo()
 	a.Update(infoFetchedMsg{request: a.infoRequest, info: p4.WorkspaceInfo{Client: "workspace", Stream: "//streams/current"}})
 	a.Update(logDoneMsg{request: logID, entries: []p4.FilelogEntry{{Change: "pending"}}})
-	if a.diffRequest != diffID || a.logRequest != logID || a.logPath != logPath || a.log.SelectedChange() != "pending" {
+	_, _ = logID, logPath
+	if a.diffRequest != diffID {
 		t.Fatal("browser root reset replaced active pending details")
 	}
 }

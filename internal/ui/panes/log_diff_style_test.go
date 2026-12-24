@@ -42,8 +42,8 @@ func TestHistoryCompactRowsAndSelectedMetadata(t *testing.T) {
 	if !strings.Contains(lines[1], "CL 120 so ○ Update docs") || !strings.Contains(lines[2], "CL 100 JD ● Fix build") {
 		t.Fatalf("history lost its compact ID, author, node, or description: %q", lines[1:3])
 	}
-	if !strings.Contains(lines[5], "solessfir@desktop") || !strings.Contains(lines[5], "1 of 2") {
-		t.Fatalf("selected metadata missing from footer: %q", lines[5])
+	if !strings.Contains(lines[5], "1 of 2") || strings.Contains(lines[5], "desktop") {
+		t.Fatalf("footer must show only the position: %q", lines[5])
 	}
 	firstRow := strings.Split(view, "\n")[1]
 	idPart := strings.Split(firstRow, "CL 120")[0]
@@ -52,7 +52,7 @@ func TestHistoryCompactRowsAndSelectedMetadata(t *testing.T) {
 	}
 	p.SetCursorByLine(1)
 	lines = checkPaneLines(t, p.View(), 64, 6)
-	if p.SelectedChange() != "100" || !strings.Contains(lines[5], "Jane Doe@build") || !strings.Contains(lines[5], "2 of 2") {
+	if p.SelectedChange() != "100" || !strings.Contains(lines[5], "2 of 2") {
 		t.Fatalf("click selection or footer did not follow the entry: change=%q, footer=%q", p.SelectedChange(), lines[5])
 	}
 }

@@ -68,8 +68,8 @@ var (
 	styleConflict, styleResolved                           lipgloss.Style
 	styleStreamCurrent, styleStreamNormal, styleStreamTree lipgloss.Style
 
-	styleStatusPending, styleStatusArrow, styleStatusOpened, styleStatusName lipgloss.Style
-	styleStatusStream, styleStatusOffline                                    lipgloss.Style
+	styleStatusPending, styleStatusArrow, styleStatusName lipgloss.Style
+	styleStatusStream, styleStatusOffline                 lipgloss.Style
 )
 
 func buildStyles() {
@@ -118,7 +118,6 @@ func buildStyles() {
 
 	styleStatusPending = fg(p.Edit)
 	styleStatusArrow = lipgloss.NewStyle()
-	styleStatusOpened = fg(p.Accent)
 	styleStatusName = lipgloss.NewStyle()
 	styleStatusStream = fg(p.Add)
 	styleStatusOffline = fg(p.Delete).Bold(true)

@@ -191,6 +191,7 @@ type refreshDoneMsg struct {
 type diffDoneMsg struct {
 	request uint64
 	content string
+	plain   bool // file preview, not a diff
 	err     error
 }
 
@@ -404,8 +405,11 @@ type App struct {
 	browserNavTarget  string // pending nav-to path after filter clear
 	browserEpoch      uint64
 	browserNavRequest uint64
-	historyMode       bool // true = show History pane at bottom-right, false = Diff
-	historyPinned     bool // user chose History with g, so pending selection does not switch to Diff
+	screenMode        int  // screenNormal, screenHalf or screenFull
+	showCmdLog        bool // @ toggles the command log under the main view
+	layoutGeom        geometry
+	historyScope      string // depot path History is filtered to; empty = whole stream
+	layoutValid       bool
 	undo              []undoEntry
 	logPath           string // last path loaded into the history pane
 	logMax            int    // last max passed to cmdFilelogMax (0 = unlimited)
@@ -469,7 +473,7 @@ func New(client *p4.Client, fetchInterval time.Duration, linuxFileManager string
 		helpViewport:     hv,
 		helpFilter:       filter,
 	}
-	a.historyMode = true
+	a.showCmdLog = true
 	a.updateFocus()
 	return a
 }
@@ -684,11 +688,6 @@ func (a *App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		} else {
 			a.setOffline(false)
 			a.fileList.SetChangelists(m.cls)
-			opened := 0
-			for _, cl := range m.cls {
-				opened += len(cl.Files)
-			}
-			a.statusPane.SetOpened(opened)
 			yoursOpen := map[string]bool{}
 			for _, cl := range m.cls {
 				for _, f := range cl.Files {
@@ -705,14 +704,6 @@ func (a *App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 					return a, cmd
 				}
 			}
-			// No pending files and pending pane is focused (or history mode on):
-			// show full stream history so the user has something useful to look at.
-			if (a.active == paneFileList || a.historyMode) && !a.fileList.HasFiles() {
-				a.historyMode = true
-				if root := a.browserPane.RootPath(); root != "" {
-					return a, a.cmdFilelogMax(depotWildcard(root), 100)
-				}
-			}
 		}
 		return a, nil
 
@@ -722,6 +713,8 @@ func (a *App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		if m.err != nil {
 			a.status = "diff error: " + m.err.Error()
+		} else if m.plain {
+			a.diff.SetText(m.content)
 		} else {
 			a.diff.SetContent(m.content)
 		}
@@ -1086,13 +1079,9 @@ func (a *App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			if a.active != paneFileList || !a.fileList.HasFiles() {
 				a.diffRequest++
 				a.diff.SetContent("")
-				if a.historyMode {
-					cmds = append(cmds, a.cmdFilelogMax(depotWildcard(depotRoot), 100))
-				} else {
-					a.logRequest++
-					a.logPath = ""
-					a.log.SetEntries(nil)
-				}
+			}
+			if a.historyScope == "" {
+				cmds = append(cmds, a.cmdFilelogMax(depotWildcard(depotRoot), 100))
 			}
 			if len(cmds) > 0 {
 				return a, tea.Batch(cmds...)
@@ -1358,7 +1347,7 @@ func (a *App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return a, nil
 		}
 		if m.Button == tea.MouseWheelUp || m.Button == tea.MouseWheelDown {
-			if hovered := a.paneAt(m.X, m.Y); hovered != a.active {
+			if hovered := a.paneAt(m.X, m.Y); hovered >= 0 && hovered != a.active {
 				a.active = hovered
 				a.updateFocus()
 			}
@@ -1380,7 +1369,8 @@ func (a *App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			case paneCmdLog:
 				cmd = a.cmdLog.Update(m)
 			}
-			if a.active == paneBrowser || a.active == paneFileList {
+			switch a.active {
+			case paneBrowser, paneFileList, paneShelved, paneLog:
 				return a, tea.Batch(cmd, a.cmdSelectionDetails())
 			}
 			return a, cmd
@@ -1780,35 +1770,23 @@ func (a *App) handleKey(m tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case "z":
 		return a, a.cmdUndo()
 	case "g":
-		a.historyMode = !a.historyMode
-		a.historyPinned = a.historyMode
+		return a, a.toggleHistoryScope()
+	case "+":
+		a.screenMode = min(a.screenMode+1, screenFull)
+		a.layoutValid = false
+		return a, nil
+	case "_":
+		a.screenMode = max(a.screenMode-1, screenNormal)
+		a.layoutValid = false
+		return a, nil
+	case "@":
+		a.showCmdLog = !a.showCmdLog
+		a.layoutValid = false
+		return a, nil
+	case "0":
+		a.active = a.mainPane()
 		a.updateFocus()
-		if a.historyMode {
-			// load filelog for currently selected file/dir, or stream root
-			if a.fileList.SelectedIsHeader() {
-				if root := a.browserPane.RootPath(); root != "" {
-					return a, a.cmdFilelogMax(depotWildcard(root), 100)
-				}
-			} else if f := a.fileList.SelectedFile(); f != nil {
-				return a, a.cmdFilelog(f.DepotFile)
-			} else if dp := a.fileList.SelectedDepotPath(); dp != "" {
-				return a, a.cmdFilelogMax(dp, 100)
-			}
-			if path := a.browserPane.SelectedPath(); path != "" {
-				max := 0
-				if strings.HasSuffix(path, "/...") {
-					max = 100
-				}
-				return a, a.cmdFilelogMax(path, max)
-			}
-			if root := a.browserPane.RootPath(); root != "" {
-				return a, a.cmdFilelogMax(depotWildcard(root), 100)
-			}
-		} else if a.active == paneLog {
-			a.active = paneDiff
-			a.updateFocus()
-		}
-		return a, a.cmdSelectionDetails()
+		return a, nil
 	case "J":
 		switch a.active {
 		case paneBrowser:
@@ -1912,8 +1890,8 @@ func (a *App) handleKey(m tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			return a, textinput.Blink
 		}
 		return a, nil
-	case "1", "2", "3", "4", "5", "6":
-		order := []activePane{paneBrowser, paneFileList, paneStreams, paneShelved, a.currentRightPane()}
+	case "1", "2", "3", "4", "5":
+		order := []activePane{paneBrowser, paneFileList, paneStreams, paneShelved, paneLog}
 		n := int(m.String()[0]-'0') - 1
 		if n >= 0 && n < len(order) && (order[n] != paneStreams || a.showStreams) {
 			a.active = order[n]
@@ -2024,11 +2002,11 @@ func (a *App) handleKey(m tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			}
 		}
 	case paneShelved:
-		cmd = a.shelvedPane.Update(m)
+		cmd = tea.Batch(a.shelvedPane.Update(m), a.cmdSelectionDetails())
 	case paneDiff:
 		cmd = a.diff.Update(m)
 	case paneLog:
-		if a.historyMode && (m.String() == "space" || m.String() == "enter") {
+		if m.String() == "space" || m.String() == "enter" {
 			cl := a.log.SelectedChange()
 			if cl != "" {
 				stream := ""
@@ -2040,7 +2018,7 @@ func (a *App) handleKey(m tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 				return a, nil
 			}
 		}
-		cmd = a.log.Update(m)
+		cmd = tea.Batch(a.log.Update(m), a.cmdSelectionDetails())
 	case paneResolve:
 		cmd = a.resolve.Update(m)
 	case paneCmdLog:
@@ -2274,147 +2252,6 @@ func (a *App) execSubmit() tea.Cmd {
 	return a.cmdSubmitStart(m.clID, desc)
 }
 
-func (a *App) handleClick(x, y int) (tea.Model, tea.Cmd) {
-	leftW := a.width / 3
-	contentH := a.height - 1
-	bodyH := contentH - panes.CmdLogHeight
-
-	if y >= bodyH {
-		return a, nil
-	}
-
-	if x < leftW {
-		streamsH := 0
-		if a.showStreams {
-			streamsH = len(a.streams) + 2
-			if streamsH > 10 {
-				streamsH = 10
-			}
-		}
-		shelvedH := a.shelvedPane.PreferredHeight()
-		browserH := (bodyH - panes.StatusHeight) - streamsH - shelvedH
-		if browserH < 3 {
-			browserH = 3
-		}
-
-		browserTop := panes.StatusHeight
-		browserBottom := browserTop + browserH
-		streamsTop := browserBottom
-		streamsBottom := streamsTop + streamsH
-		shelvedTop := streamsBottom
-
-		switch {
-		case y >= browserTop && y < browserBottom:
-			a.active = paneBrowser
-			a.updateFocus()
-			a.cancelBrowserNavigation()
-			if contentY := y - browserTop - 1; contentY >= 0 {
-				a.browserPane.SetCursor(a.browserPane.ScrollOffset() + contentY)
-			}
-			return a, a.cmdSelectionDetails()
-		case a.showStreams && y >= streamsTop && y < streamsBottom:
-			a.active = paneStreams
-			a.updateFocus()
-			if contentY := y - streamsTop - 1; contentY >= 0 && contentY < streamsH-2 {
-				a.streamsPane.SetCursor(a.streamsPane.ScrollOffset() + contentY)
-			}
-		case y >= shelvedTop:
-			a.active = paneShelved
-			a.updateFocus()
-			if contentY := y - shelvedTop - 1; contentY >= 0 {
-				a.shelvedPane.SetCursor(a.shelvedPane.ScrollOffset() + contentY)
-			}
-		}
-	} else {
-		// right side: top = pending, bottom = diff/log/resolve
-		pendingH := bodyH * 3 / 5
-		if pendingH < 4 {
-			pendingH = 4
-		}
-
-		if y < pendingH {
-			a.active = paneFileList
-			a.updateFocus()
-			contentY := y - 1
-			if contentY >= 0 {
-				rowIdx := a.fileList.ScrollOffset() + contentY
-				a.fileList.SetCursor(rowIdx)
-			}
-			return a, a.cmdSelectionDetails()
-		} else {
-			a.active = a.currentRightPane()
-			a.updateFocus()
-			if a.historyMode {
-				if contentY := y - pendingH - 1; contentY >= 0 {
-					a.log.SetCursorByLine(contentY)
-				}
-			}
-		}
-	}
-
-	return a, nil
-}
-
-// paneAt returns which pane contains the given screen coordinate.
-func (a *App) paneAt(x, y int) activePane {
-	leftW := a.width / 3
-	contentH := a.height - 1
-	bodyH := contentH - panes.CmdLogHeight
-
-	if y >= bodyH {
-		return paneCmdLog
-	}
-
-	if x < leftW {
-		streamsH := 0
-		if a.showStreams {
-			streamsH = len(a.streams) + 2
-			if streamsH > 10 {
-				streamsH = 10
-			}
-		}
-		shelvedH := a.shelvedPane.PreferredHeight()
-		browserH := (bodyH - panes.StatusHeight) - streamsH - shelvedH
-		if browserH < 3 {
-			browserH = 3
-		}
-		browserTop := panes.StatusHeight
-		browserBottom := browserTop + browserH
-		streamsTop := browserBottom
-		streamsBottom := streamsTop + streamsH
-		switch {
-		case y >= browserTop && y < browserBottom:
-			return paneBrowser
-		case a.showStreams && y >= streamsTop && y < streamsBottom:
-			return paneStreams
-		default:
-			return paneShelved
-		}
-	}
-
-	pendingH := bodyH * 3 / 5
-	if pendingH < 4 {
-		pendingH = 4
-	}
-	if y < pendingH {
-		return paneFileList
-	}
-	return a.currentRightPane()
-}
-
-func (a *App) currentRightPane() activePane {
-	if a.active == paneResolve {
-		return paneResolve
-	}
-	if a.historyMode {
-		return paneLog
-	}
-	if a.active == paneLog {
-		return paneLog
-	}
-	return paneDiff
-}
-
 func (a *App) cycleFocus() {
 	order := a.paneOrder()
 	for i, p := range order {
@@ -2426,15 +2263,6 @@ func (a *App) cycleFocus() {
 	}
 	a.active = order[0]
 	a.updateFocus()
-}
-
-func (a *App) paneOrder() []activePane {
-	order := []activePane{paneBrowser, paneFileList}
-	if a.showStreams {
-		order = append(order, paneStreams)
-	}
-	order = append(order, paneShelved, a.currentRightPane())
-	return order
 }
 
 func (a *App) cycleFocusForward() {
@@ -2473,56 +2301,7 @@ func (a *App) updateFocus() {
 	a.log.SetFocused(visible && a.active == paneLog)
 	a.resolve.SetFocused(visible && a.active == paneResolve)
 	a.cmdLog.SetFocused(visible && a.active == paneCmdLog)
-	diffActive := !a.historyMode
-	a.diff.SetDiffActive(diffActive)
-	a.log.SetDiffActive(diffActive)
-}
-
-func (a *App) relayout() {
-	leftW := a.width / 3
-	rightW := a.width - leftW
-	contentH := a.height - 1
-
-	bodyH := contentH - panes.CmdLogHeight
-	if bodyH < 4 {
-		bodyH = 4
-	}
-
-	a.statusPane.SetWidth(leftW)
-	leftH := bodyH - panes.StatusHeight
-
-	streamsH := 0
-	if a.showStreams {
-		streamsH = len(a.streams) + 2
-		if streamsH > 10 {
-			streamsH = 10
-		}
-		a.streamsPane.SetSize(leftW, streamsH)
-	}
-
-	shelvedH := a.shelvedPane.PreferredHeight()
-	a.shelvedPane.SetSize(leftW, shelvedH)
-
-	browserH := leftH - streamsH - shelvedH
-	if browserH < 3 {
-		browserH = 3
-	}
-	a.browserPane.SetSize(leftW, browserH)
-
-	// Right column: pending (top) + diff (bottom)
-	pendingH := bodyH * 3 / 5
-	if pendingH < 4 {
-		pendingH = 4
-	}
-	diffH := bodyH - pendingH
-
-	a.fileList.SetSize(rightW, pendingH)
-	a.diff.SetSize(rightW, diffH)
-	a.log.SetSize(rightW, diffH)
-	a.resolve.SetSize(rightW, diffH)
-	a.cmdLog.SetWidth(a.width)
-
-	a.refreshHelp()
+	a.layoutValid = false
 }
 
 // View renders the full TUI. Mouse reporting stays off in select mode so the terminal can select text.
@@ -2540,27 +2319,7 @@ func (a *App) render() string {
 		return "Loading..."
 	}
 
-	leftParts := []string{a.statusPane.View(), a.browserPane.View()}
-	if a.showStreams {
-		a.streamsPane.SetActivity(a.streamActivityView())
-		leftParts = append(leftParts, a.streamsPane.View())
-	}
-	leftParts = append(leftParts, a.shelvedPane.View())
-	leftSide := lipgloss.JoinVertical(lipgloss.Left, leftParts...)
-
-	var rightBottom string
-	switch a.currentRightPane() {
-	case paneLog:
-		rightBottom = a.log.View()
-	case paneResolve:
-		rightBottom = a.resolve.View()
-	default:
-		rightBottom = a.diff.View()
-	}
-	rightSide := lipgloss.JoinVertical(lipgloss.Left, a.fileList.View(), rightBottom)
-
-	body := lipgloss.JoinHorizontal(lipgloss.Top, leftSide, rightSide)
-	content := lipgloss.JoinVertical(lipgloss.Left, body, a.cmdLog.View())
+	content := a.renderBody()
 	lines := strings.Split(content, "\n")
 	// Pane minimum heights may exceed a short terminal; keep the footer and overlays visible.
 	if len(lines) > max(0, a.height-1) {
@@ -2718,14 +2477,12 @@ func (a *App) renderHotkeys() string {
 			{"Close", "esc"},
 		}
 	case paneLog:
-		if a.historyMode {
-			local = []binding{{"Checkout", "enter"}}
-		}
+		local = []binding{{"Checkout", "enter"}}
 	}
 
 	// Global bindings — always shown.
 	global := []binding{
-		{"History/Diff", "g"},
+		{"History of selection", "g"},
 		{"Fetch", "f"},
 		{"Sync", "p"},
 		{"Refresh", "r"},
@@ -3050,10 +2807,13 @@ func (a *App) helpRowsFor(query string) []helpRow {
 		{k: "j / k", desc: "Navigate"},
 		{k: "J / K", desc: "Jump to bottom / top"},
 		{k: "H / L", desc: "Collapse all / Expand (browser + pending)"},
-		{k: "g", desc: "Toggle History / Diff pane"},
+		{k: "g", desc: "Filter History to the selection (again: whole stream)"},
 		{k: "z", desc: "Undo the last revert or move"},
 		{k: "tab", desc: "Cycle panel focus"},
 		{k: "1–5", desc: "Jump to pane by number"},
+		{k: "0", desc: "Focus the main view"},
+		{k: "+ / _", desc: "Bigger / smaller focused pane"},
+		{k: "@", desc: "Show / hide the command log"},
 		{k: "f", desc: "Fetch newer mapped changelists"},
 		{k: "p", desc: "Sync selected path (browser) or workspace"},
 		{k: "r", desc: "Refresh"},
@@ -3311,46 +3071,82 @@ func (a *App) cmdDiff(clientFile string) tea.Cmd {
 	})
 }
 
+// cmdSelectionDetails loads the main view for what the focused pane has selected:
+// a pending file's diff, a browsed file's diff or preview, or a change or shelf.
 func (a *App) cmdSelectionDetails() tea.Cmd {
-	var file string
 	switch a.active {
 	case paneFileList:
 		if f := a.fileList.SelectedFile(); f != nil {
-			file = f.ClientFile
+			a.diff.SetTitle("Diff · " + pathBase(f.DepotFile))
+			return a.cmdDiff(f.ClientFile)
 		}
 	case paneBrowser:
 		if sel := a.browserPane.SelectedEntry(); sel != nil && !sel.IsDir {
-			file = sel.DepotPath
+			a.diff.SetTitle(pathBase(sel.DepotPath))
+			if f := a.openedFile(sel.DepotPath); f != nil {
+				a.diff.SetTitle("Diff · " + pathBase(sel.DepotPath))
+				return a.cmdDiff(f.ClientFile)
+			}
+			if sel.LocalPath != "" {
+				return a.cmdPreview(sel.LocalPath)
+			}
+		}
+	case paneLog:
+		if cl := a.log.SelectedChange(); cl != "" {
+			a.diff.SetTitle("CL " + cl)
+			return a.cmdDescribe(cl, false)
+		}
+	case paneShelved:
+		if cl := a.shelvedPane.SelectedCL(); cl != "" {
+			a.diff.SetTitle("Shelf · CL " + cl)
+			return a.cmdDescribe(cl, true)
 		}
 	default:
 		return nil
 	}
-	if a.active == paneFileList && file != "" && a.historyMode && !a.historyPinned {
-		a.historyMode = false
-		a.updateFocus()
-	}
-	var cmds []tea.Cmd
-	if file != "" && (a.active == paneFileList || !a.historyMode) {
-		cmds = append(cmds, a.cmdDiff(file))
-	} else {
-		a.diffRequest++
-		a.diff.SetContent("")
-	}
-	if a.historyMode {
-		if cmd := a.cmdFilelogForSelection(); cmd != nil {
-			cmds = append(cmds, cmd)
-		} else {
-			a.logRequest++
-			a.logPath = ""
-			a.log.SetEntries(nil)
+	a.diffRequest++
+	a.diff.SetTitle("")
+	a.diff.SetContent("")
+	return nil
+}
+
+// openedFile returns the open file with this depot path, if this workspace has one.
+func (a *App) openedFile(depotPath string) *p4.OpenedFile {
+	for _, cl := range a.fileList.Changelists() {
+		for i := range cl.Files {
+			if cl.Files[i].DepotFile == depotPath {
+				return &cl.Files[i]
+			}
 		}
-	} else {
-		// History is hidden; drop the previous selection's entries and in-flight results.
-		a.logRequest++
-		a.logPath = ""
-		a.log.SetEntries(nil)
 	}
-	return tea.Batch(cmds...)
+	return nil
+}
+
+func (a *App) cmdDescribe(clID string, shelved bool) tea.Cmd {
+	a.diffRequest++
+	request := a.diffRequest
+	client := *a.client
+	a.diff.SetContent("")
+	return a.withActivity("Loading change", func() tea.Msg {
+		out, err := client.DescribeDiff(clID, shelved)
+		return diffDoneMsg{request: request, content: out, err: err}
+	})
+}
+
+func (a *App) cmdPreview(localPath string) tea.Cmd {
+	a.diffRequest++
+	request := a.diffRequest
+	a.diff.SetContent("")
+	return func() tea.Msg {
+		return diffDoneMsg{request: request, content: readPreview(localPath), plain: true}
+	}
+}
+
+func pathBase(p string) string {
+	if i := strings.LastIndexAny(p, "/\\"); i >= 0 {
+		return p[i+1:]
+	}
+	return p
 }
 
 func (a *App) cancelBrowserNavigation() {
@@ -3375,33 +3171,6 @@ func (a *App) cmdBrowserLoadFollowup(previousPath, autoExpand string, mode panes
 		return tea.Batch(load, a.cmdSelectionDetails())
 	}
 	return load
-}
-
-// cmdFilelogForSelection returns a filelog command for whatever is currently selected,
-// used when switching panes in history mode.
-func (a *App) cmdFilelogForSelection() tea.Cmd {
-	if a.active == paneFileList {
-		if a.fileList.SelectedIsHeader() {
-			if root := a.browserPane.RootPath(); root != "" {
-				return a.cmdFilelogMax(depotWildcard(root), 100)
-			}
-		} else if dp := a.fileList.SelectedDepotPath(); dp != "" {
-			if strings.HasSuffix(dp, "/...") {
-				return a.cmdFilelogMax(dp, 100)
-			}
-			return a.cmdFilelog(dp)
-		}
-	}
-	if a.active == paneBrowser {
-		if path := a.browserPane.SelectedPath(); path != "" {
-			max := 0
-			if strings.HasSuffix(path, "/...") {
-				max = 100
-			}
-			return a.cmdFilelogMax(path, max)
-		}
-	}
-	return nil
 }
 
 func (a *App) cmdFilelog(depotFile string) tea.Cmd {

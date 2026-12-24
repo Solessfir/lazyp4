@@ -69,51 +69,6 @@ func injectFooter(rendered, text string, focused bool) string {
 	return strings.Join(lines, "\n")
 }
 
-// injectDualTitle renders a title with two tab-like names: the active one bright,
-// the inactive one dimmed. Format: ╭───[N]─ ActiveName / InactiveName ──────╮
-func injectDualTitle(rendered, num, firstName, secondName string, firstActive bool, paneWidth int, focused bool) string {
-	lines := strings.Split(rendered, "\n")
-	if len(lines) == 0 {
-		return rendered
-	}
-
-	measuredW := lipgloss.Width(lines[0])
-	if measuredW > 0 {
-		paneWidth = measuredW
-	}
-
-	borderColor := theme.Border
-	if focused {
-		borderColor = theme.Accent
-	}
-	borderStyle := lipgloss.NewStyle().Foreground(borderColor)
-	activeStyle := lipgloss.NewStyle().Foreground(theme.Accent)
-	dimStyle := lipgloss.NewStyle().Foreground(theme.Border)
-	if focused {
-		dimStyle = lipgloss.NewStyle()
-	}
-
-	prefix := "───[" + num + "]─ "
-	separator := " / "
-	var activeLabel, inactiveLabel string
-	if firstActive {
-		activeLabel = firstName
-		inactiveLabel = secondName
-	} else {
-		activeLabel = secondName
-		inactiveLabel = firstName
-	}
-
-	innerW := max(0, paneWidth-2)
-	label := borderStyle.Render(prefix) +
-		activeStyle.Render(activeLabel) +
-		borderStyle.Render(separator) +
-		dimStyle.Render(inactiveLabel)
-	label = ansi.Truncate(label, innerW, "…")
-	lines[0] = borderStyle.Render("╭") + label + borderStyle.Render(strings.Repeat("─", max(0, innerW-lipgloss.Width(label)))+"╮")
-	return strings.Join(lines, "\n")
-}
-
 func injectTitle(rendered, num, name string, paneWidth int, focused bool) string {
 	lines := strings.Split(rendered, "\n")
 	if len(lines) == 0 {

@@ -125,6 +125,10 @@ Password storage is disabled by default. When enabled, credentials are stored se
 
 lazyp4 verifies the connection before requesting a password and never accepts an unknown SSL fingerprint automatically. Verify the fingerprint with your Perforce administrator, then register it with `p4 -p ssl:your-server:1666 trust -i <verified-fingerprint>` before launching lazyp4.
 
+## Layout
+
+Like lazygit, every list sits in the left column: Status, `[1]` Browser, `[2]` Pending, `[3]` Streams, `[4]` Shelved and `[5]` History. Each pane is sized to its content and the focused one gets the spare rows. The right side is the main view, which always shows the selection: a pending file's diff, a browsed file's diff or preview, or the description and diff of a History change or a shelf. The command log sits under it.
+
 ## Keybindings
 
 Press `?` inside the app for context-sensitive help.
@@ -138,8 +142,11 @@ Type to fuzzy-search descriptions, or start with `@` to search keys. Use arrow k
 | `j` / `k` | Navigate down / up |
 | `Tab` | Cycle pane focus |
 | `1` - `5` | Jump to pane by number |
+| `0` | Focus the main view |
+| `+` / `_` | Grow / shrink the focused pane: a third of the width, half, or full screen |
+| `@` | Show / hide the command log |
 | `Esc` | Back to browser pane |
-| `g` | Toggle history / diff pane. Selecting a pending file shows its diff unless history was chosen with `g` |
+| `g` | Filter History to the selected file or folder; again to show the whole stream |
 | `f` | Fetch - count mapped CLs newer than the highest have CL |
 | `p` | Sync selected path (browser pane) or entire workspace (other panes), then safely auto-merge (`-as`) and open the conflicts pane for anything left |
 | `z` | Undo the last revert, discard or move. Reverted content is kept in a hidden shelf until undone or until lazyp4 quits |
@@ -216,7 +223,7 @@ Unshelve deletes the shelf only after every shelved file is confirmed restored. 
 | `s` | Safe automatic resolve (`-as`) of displayed scoped conflicts |
 | `Esc` | Close conflicts pane |
 
-### History / Log pane
+### History pane
 
 | Key | Action |
 |-----|--------|

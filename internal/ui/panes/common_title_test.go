@@ -13,7 +13,6 @@ func TestTitlesAndFootersStayWithinNarrowBorders(t *testing.T) {
 		for _, focused := range []bool{false, true} {
 			for name, rendered := range map[string]string{
 				"title":  injectTitle(box, "1", "Workspace Browser 日本語", width, focused),
-				"tabs":   injectDualTitle(box, "5", "History 日本語", "Diff", true, width, focused),
 				"footer": injectFooter(box, "日本語 workspace details · 2 of 20", focused),
 			} {
 				for _, line := range strings.Split(rendered, "\n") {

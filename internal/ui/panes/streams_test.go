@@ -47,26 +47,23 @@ func TestStreamsRowsAlignMarkersAndPreserveHierarchy(t *testing.T) {
 	p.SetStreams(streamFixture(), "//depot/feature")
 	lines := streamViewLines(t, p, 48, 8)
 	want := []string{
-		"  main",
-		"* ├── feature",
+		"  main mainline",
+		"* ├── feature development",
 		"  │   └── task",
 		"  └── release",
-		"  other",
-		"  └── other-dev",
+		"  other mainline",
+		"  └── other-dev development",
 	}
 	for i, row := range want {
 		if got := streamBodyRow(lines[i+1]); got != row {
 			t.Errorf("row %d = %q, want %q", i, got, row)
 		}
 	}
-	if strings.Contains(strings.Join(lines[1:7], "\n"), "(development)") {
-		t.Fatal("stream type still appears beside the name")
-	}
 	if strings.Index(lines[2], "feature") != strings.Index(lines[4], "release") {
 		t.Fatal("sibling stream names are misaligned by the current marker")
 	}
-	if !strings.Contains(lines[7], "development") || !strings.Contains(lines[7], "2 of 6") {
-		t.Fatalf("footer omits selected type or position: %q", lines[7])
+	if !strings.Contains(lines[7], "2 of 6") || strings.Contains(lines[7], "development") {
+		t.Fatalf("footer must show only the position: %q", lines[7])
 	}
 
 	paths := []string{"//depot/main", "//depot/feature", "//depot/task", "//depot/release", "//other/main", "//other/dev"}
@@ -112,7 +109,7 @@ func TestStreamsScrollToSelectionAcrossNavigationAndResize(t *testing.T) {
 	if p.SelectedStream() != "//other/dev" || p.ScrollOffset() != 3 || !strings.Contains(lines[3], "other-dev") {
 		t.Fatalf("keyboard selection is hidden or reordered: path=%q, offset=%d, rows=%q", p.SelectedStream(), p.ScrollOffset(), lines[1:4])
 	}
-	if !strings.Contains(lines[4], "development") || !strings.Contains(lines[4], "6 of 6") {
+	if !strings.Contains(lines[4], "6 of 6") {
 		t.Fatalf("footer does not follow selection: %q", lines[4])
 	}
 	p.SetSize(32, 4)
@@ -166,7 +163,7 @@ func TestStreamsBadgesOnlyDescribeCurrentStream(t *testing.T) {
 			p.SetPending(test.pending)
 			p.SetActivity(test.activity)
 			lines := streamViewLines(t, p, 48, 8)
-			want := "* ├── feature"
+			want := "* ├── feature development"
 			if test.badge != "" {
 				want += " " + test.badge
 			}
